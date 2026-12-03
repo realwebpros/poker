@@ -2,7 +2,7 @@
 
 Texas Hold'em PWA for friends: play chips only, cash games, sit-and-go and multi-table ("Big") tournaments, provably fair shuffle.
 This repo is PUBLIC (github.com/realwebpros/poker): no secrets, no personal names or emails in files or commits.
-LIVE at https://squaredeal.sales9745.workers.dev (Cloudflare Worker `squaredeal`, no custom domain yet).
+LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www redirects; squaredeal.sales9745.workers.dev still works, keep `workers_dev: true` or wrangler turns it off when routes exist).
 
 ## Layout
 - `public/js/shuffle.js` THE shuffle + verifier. Runs on the server AND in the browser. Changing it breaks
@@ -19,6 +19,11 @@ LIVE at https://squaredeal.sales9745.workers.dev (Cloudflare Worker `squaredeal`
 - `public/js/bot.js` house bot: decides from its own hole cards + board + pot only. Server-side in `Table`:
   a bot's turn sets a 1-2 s deadline and the alarm plays `botMove` (`botAct`). Host adds bots (`addbot`),
   home has "Practice against bots"; big-tournament hosts can add bots to the sign-up list.
+- `public/js/cams.js` webcams: each seated phone pushes one small video+audio session to Cloudflare Realtime SFU
+  (app `squaredeal`, id in wrangler vars, secret `REALTIME_APP_SECRET`), announces it with a `cam` message, and
+  everyone pulls the others in one receiving session. Worker proxies `/api/rtc/CODE/{push,pull,renegotiate,close}`
+  after `/rtc-check` on the table. Faces are a fixed layer placed next to each seat plate. Test:
+  `MEM=1500M chromium-run node tools/shoot-cams.mjs` (two browsers, fake cameras, live site).
 
 ## Fairness flow
 commit sha256(serverSeed) + pick a FUTURE drand quicknet round -> players' phones send seeds -> at that round:

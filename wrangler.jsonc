@@ -20,5 +20,11 @@
     { "tag": "v1", "new_sqlite_classes": ["Table", "Lobby"] },
     { "tag": "v2", "new_sqlite_classes": ["Tourney"] }
   ],
+  "vars": { "REALTIME_APP_ID": "be949f3142f47fea7bd4e890e1d5666c" },
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "wpn.us", "custom_domain": true },
+    { "pattern": "www.wpn.us", "custom_domain": true }
+  ],
   "observability": { "enabled": true }
 }

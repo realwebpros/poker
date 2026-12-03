@@ -1,0 +1,26 @@
+# Square Deal (working name)
+
+Texas Hold'em PWA for friends: play chips only, cash games + sit-and-go tournaments, provably fair shuffle.
+LIVE at https://squaredeal.sales9745.workers.dev (Cloudflare Worker `squaredeal`, no custom domain yet).
+
+## Layout
+- `public/js/shuffle.js` THE shuffle + verifier. Runs on the server AND in the browser. Changing it breaks
+  verification of every old hand: version the message string (`squaredeal/v1|...`) instead.
+- `public/js/engine.js` pure no-limit hold'em rules (blinds, min raise, short all-in does not reopen, side pots).
+- `public/js/evaluator.js` hand ranking. `public/js/app.js` the whole UI (home, table, sheets).
+- `src/table.js` Durable Object per table (WebSocket hibernation, alarms for deal/turn clock/idle reveal).
+- `src/worker.js` routes + `Lobby` DO (public tables list).
+- `public/verify.html`, `public/fair.html` checker + plain-words explainer.
+
+## Fairness flow
+commit sha256(serverSeed) + pick a FUTURE drand quicknet round -> players' phones send seeds -> at that round:
+HMAC(serverSeed, table|hand|drand|sorted seeds) -> Fisher-Yates with rejection sampling -> deal (dealLayout).
+Proofs open per hand or at game end (table setting; also after 30 idle min). Sealed records hide deck/secret/folded cards.
+Clients only ever receive their own hole cards (bots test checks for leaks).
+
+## Test / run / deploy
+- `npm test` (engine + shuffle, includes 300 random games conserving chips and a chi-square bias test).
+- `tools/dev.sh start|stop` local server on :8799 as a process group (never kill just the wrangler PID).
+- `node test/bots.mjs <url> cash|tourney [hands]` 4 bots play over WebSockets, then every proof is verified.
+- `MEM=1300M chromium-run node tools/shoot.mjs <url>` screenshots into tools/shots/. Look at them.
+- `wrangler deploy` (compat date must be <= what local workerd supports; 2026-06-20 works).

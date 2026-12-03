@@ -22,7 +22,7 @@
     { "tag": "v2", "new_sqlite_classes": ["Tourney"] },
     { "tag": "v3", "new_sqlite_classes": ["Members"] }
   ],
-  "vars": { "REALTIME_APP_ID": "be949f3142f47fea7bd4e890e1d5666c", "MAIL_FROM": "Abe’s Den <noreply@wpn.us>", "CLAIMS_TO": "hello@webpros.net" },
+  "vars": { "REALTIME_APP_ID": "be949f3142f47fea7bd4e890e1d5666c", "MAIL_FROM": "Abe’s Den <noreply@wpn.us>", "CLAIMS_TO": "hello@webpros.net", "GOOGLE_CLIENT_ID": "787548334331-1uov47gqj6nolmsh3jeh3qaojtajr118.apps.googleusercontent.com" },
   "workers_dev": true,
   "routes": [
     { "pattern": "wpn.us", "custom_domain": true },

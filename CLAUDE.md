@@ -62,7 +62,10 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
   and the worker's `isAdmin()` checks `whois().admin`. Old #key= links are ignored and the stored key wiped. The secret
   `ADMIN_KEY` still works as an x-admin-key header for scripts (kept in `~/forclaude/abesden-admin.txt`, never in the repo
   or a link); it set the first admins via `POST /api/admin/admin-flag`. Test: `node test/admin-member.mjs` (local).
-  (never in the repo). Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
+- Google sign-in (12-03): `src/google.js` checks the ID token (Google JWKS, aud/iss/exp/email_verified); `/api/auth/google`
+  -> Members `/google` -> same `signIn()` as the email code. Var `GOOGLE_CLIENT_ID` (GCP project `abesden-login`, origin
+  https://abesden.com only), so `/api/auth/config` returns it only on host abesden.com; wpn.us shows email codes only.
+  Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 ## Fairness flow
 commit sha256(serverSeed) + pick a FUTURE drand quicknet round -> players' phones send seeds -> at that round:

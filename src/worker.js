@@ -62,7 +62,7 @@ export default {
     }
 
     // Sign in with Google (shown only when GOOGLE_CLIENT_ID is set): the browser sends Google's signed token.
-    if (path === '/api/auth/config') return json({ google: env.GOOGLE_CLIENT_ID || null });
+    if (path === '/api/auth/config') return json({ google: url.hostname === 'abesden.com' && env.GOOGLE_CLIENT_ID || null });
     if (path === '/api/auth/google' && request.method === 'POST') {
       const b = await request.json().catch(() => ({}));
       let who = null;

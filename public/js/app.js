@@ -560,7 +560,7 @@ const TABLE = {
     if (h && h.result && !h.result.byFold) for (const s of winners) for (const c of h.result.hands[s]?.cards || []) winCards.add(c);
     const fresh = (key) => { if (UI.seen.has(key)) return ''; UI.seen.add(key); return 'fresh'; };
 
-    let html = `<button class="viewchip" data-view="story">${icon('list')} Story view</button><div class="felt">`;
+    let html = '<div class="felt">';
     html += '<div class="watermark">SQUARE DEAL</div>';
     // center: board, pot, result or waiting text
     html += '<div class="center">';
@@ -571,7 +571,10 @@ const TABLE = {
         html += c == null ? '<span class="c slot"></span>' : cardHTML(c, `${fresh(`${h.no}:b${i}:${c}`)} ${winCards.size && !winCards.has(c) ? 'dim' : ''} ${winCards.has(c) ? 'win' : ''}`).replace('<span class="c', `<span style="animation-delay:${i < 3 ? i * 160 : 0}ms" class="c`);
       }
       html += '</div>';
-      if (live) html += `<div class="pot">Pot ${fmt(h.pot)}</div><div class="ticker">${this.tickerText(h)}</div>`;
+      if (live) {
+        const turn = h.toAct === S.me.seat ? '<b>Your turn</b>' : `<b>${esc(h.names[h.toAct]?.name || '')}'s turn</b>`;
+        html += `<div class="pot">Pot ${fmt(h.pot)}</div><div class="whoseturn">${turn}</div><div class="ticker">${this.tickerText(h)}</div>`;
+      }
       else if (h.result) html += `<div class="result">${this.resultText(h)}</div>`;
     }
     const waiting = this.waitingText();
@@ -605,12 +608,12 @@ const TABLE = {
       let tagline = '';
       if (s.place && st().mode !== 'cash') tagline = s.place === 1 ? 'Winner' : `Out · ${ordinal(s.place)}`;
       else if (hp && hp.allIn && live) tagline = 'All in';
-      else if (hp && hp.folded && live) tagline = 'Fold';
+      else if (hp && hp.folded && live) tagline = 'Folded';
       else if (s.away) tagline = 'Away';
       else if (!s.connected) tagline = 'Offline';
       else if (s.stack === 0 && !inHand && st().mode === 'cash') tagline = 'Needs chips';
       const last = live && h.last.slice().reverse().find((l) => l.seat === i && l.street === h.street);
-      if (!tagline && last && ['check', 'call', 'bet', 'raise'].includes(last.type)) tagline = last.type === 'check' ? 'Check' : last.type === 'call' ? 'Call' : last.type === 'bet' ? 'Bet' : 'Raise';
+      if (!tagline && last && ['check', 'call', 'bet', 'raise'].includes(last.type)) tagline = last.type === 'check' ? 'Checked' : last.type === 'call' ? `Called ${fmt(last.amount)}` : last.type === 'bet' ? `Bet ${fmt(last.to)}` : `Raised to ${fmt(last.to)}`;
       let timer = '';
       if (live && h.toAct === i && h.deadline) {
         const total = st().turnSeconds * 1000;
@@ -1018,6 +1021,7 @@ const TABLE = {
     let html = mtt ? `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('trophy')} Tournament standings</button>`
       : `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('share')} Invite friends · code ${S.table.id}</button>`;
     html += rows.map(([a, b]) => `<div class="list-item"><span class="muted">${a}</span><b>${esc(b)}</b></div>`).join('');
+    html += `<div class="list-item"><span class="muted">Screen</span><span class="seg" style="margin:0"><button type="button" data-view="table" class="${UI.view === 'table' ? 'on' : ''}">Table</button><button type="button" data-view="story" class="${UI.view === 'story' ? 'on' : ''}">Story</button></span></div>`;
     if (S.tourney && !mtt) html += `<button class="btn" id="places" style="width:100%;margin-top:12px">${icon('trophy')} Places so far</button>`;
     if (S.table.seats.some((x) => x && x.buyIns > 1) || s.mode === 'cash') {
       html += `<h3 style="margin:18px 0 6px;font-size:15px">Who's up, who's down</h3>`;
@@ -1039,6 +1043,8 @@ const TABLE = {
       if (others.length) html += `<div class="small muted" style="margin:14px 0 4px">Remove a player (they are folded if in a hand)</div>` + others.map(([x, i]) => `<div class="list-item"><span>${esc(x.name)}</span><button class="btn small" data-kick="${i}">Remove</button></div>`).join('');
     }
     sheet(s.name, html, (el) => {
+      el.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => closeSheet()));
+      this.wireView(el);
       el.querySelector('#share').onclick = () => (mtt ? go(`/m/${mtt}`) : shareLink(S.table.id, s.name));
       el.querySelector('#places')?.addEventListener('click', () => this.standings());
       el.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => {

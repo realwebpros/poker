@@ -15,7 +15,10 @@ LIVE at https://squaredeal.sales9745.workers.dev (Cloudflare Worker `squaredeal`
   Its tables are normal `Table` DOs with `mode:'mtt'` and `T.mtt`; after every hand (or when stuck with one
   player) a table POSTs `/report` and waits; the answer carries places, moves out and players to add.
   Tables and tournaments share one code space. Moved players see `me.movedTo` and the app follows it.
-- `public/verify.html`, `public/fair.html` checker + plain-words explainer.
+- `public/verify.html`, `public/fair.html`, `public/terms.html` checker, plain-words explainer, terms (play chips only, no gambling).
+- `public/js/bot.js` house bot: decides from its own hole cards + board + pot only. Server-side in `Table`:
+  a bot's turn sets a 1-2 s deadline and the alarm plays `botMove` (`botAct`). Host adds bots (`addbot`),
+  home has "Practice against bots"; big-tournament hosts can add bots to the sign-up list.
 
 ## Fairness flow
 commit sha256(serverSeed) + pick a FUTURE drand quicknet round -> players' phones send seeds -> at that round:

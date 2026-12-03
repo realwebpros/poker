@@ -6,8 +6,8 @@
 - Sounds, emoji reactions, hand history viewer in-app, host hand-off if the host leaves.
 
 ## Members + sponsored tournaments (2026-12-03)
-- [ ] Scott runs `bash ~/forclaude/wpn-email-setup.sh` (DNS for wpn.us in SES + worker SES secrets; both were blocked for Claude).
-- [ ] Once SES shows wpn.us verified: set `MAIL_FROM` to `Square Deal <noreply@wpn.us>` in wrangler.jsonc and redeploy.
+- [x] Scott runs `bash ~/forclaude/wpn-email-setup.sh` (DNS for wpn.us in SES + worker SES secrets; both were blocked for Claude).
+- [x] Once SES shows wpn.us verified: set `MAIL_FROM` to `Square Deal <noreply@wpn.us>` in wrangler.jsonc and redeploy.
 - [ ] Lawyer reads one generated `/rules?m=CODE` page before the first real prize.
 - [ ] Sponsor billing is offline for now (invoice); Stripe later if it sells.
 - [ ] Lobby `r:ip:*` rate rows are never pruned (tiny); prune if the Lobby grows.

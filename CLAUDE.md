@@ -1,6 +1,7 @@
 # Square Deal (working name)
 
 Texas Hold'em PWA for friends: play chips only, cash games + sit-and-go tournaments, provably fair shuffle.
+This repo is PUBLIC (github.com/realwebpros/poker): no secrets, no personal names or emails in files or commits.
 LIVE at https://squaredeal.sales9745.workers.dev (Cloudflare Worker `squaredeal`, no custom domain yet).
 
 ## Layout

@@ -61,4 +61,4 @@ Clients only ever receive their own hole cards (bots test checks for leaks).
 - `node test/bots.mjs <url> cash|tourney [hands]` 4 bots play over WebSockets, then every proof is verified.
 - `node test/mtt.mjs <url> [players] [tableSize]` a whole big tournament with bots: places, chips, moves, proofs.
 - `MEM=1300M chromium-run node tools/shoot.mjs <url>` screenshots into tools/shots/. Look at them.
-- `wrangler deploy` (compat date must be <= what local workerd supports; 2026-06-20 works).
+- `tools/deploy.sh` (stamps ?v= on app.js + style.css, then `wrangler deploy`; compat date must be <= what local workerd supports; 2026-06-20 works).

@@ -59,6 +59,9 @@ export default {
       return json({ error: 'Could not make the tournament, try again' }, 503);
     }
 
+    const rtc = path.match(/^\/api\/rtc\/([A-Z0-9]{6})\/(push|pull|renegotiate|close)$/i);
+    if (rtc && request.method === 'POST') return relay(env, rtc[1].toUpperCase(), rtc[2], request);
+
     const mm = path.match(/^\/api\/m\/([A-Z0-9]{6})(\/.*)?$/i);
     if (mm) {
       const sub = mm[2] || '/info';
@@ -115,5 +118,49 @@ export class Lobby extends DurableObject {
     const list = Object.values(tables).filter((t) => now - t.at < 6 * 3600 * 1000)
       .sort((a, b) => b.players - a.players || b.at - a.at).slice(0, 100);
     return json({ tables: list });
+  }
+}
+
+// Webcams: the phone asks us, we ask Cloudflare's video relay (Realtime SFU) with the app secret.
+async function relay(env, code, op, request) {
+  if (!env.REALTIME_APP_ID || !env.REALTIME_APP_SECRET) return json({ error: 'Video is not switched on yet' }, 503);
+  let b;
+  try { b = await request.json(); } catch { return json({ error: 'bad request' }, 400); }
+  const check = await env.TABLE.get(env.TABLE.idFromName(code)).fetch('https://table/rtc-check', {
+    method: 'POST', body: JSON.stringify({ pid: String(b.pid || ''), token: String(b.token || '') }),
+  });
+  if (!check.ok) return json({ error: 'Not at this table' }, 403);
+  const who = await check.json();
+  const base = `https://rtc.live.cloudflare.com/v1/apps/${env.REALTIME_APP_ID}`;
+  const call = async (method, p, body) => {
+    const r = await fetch(base + p, {
+      method, headers: { authorization: `Bearer ${env.REALTIME_APP_SECRET}`, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.errorDescription || `relay ${r.status}`), { status: r.status });
+    return j;
+  };
+  const sid = (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(v) ? v : null);
+  try {
+    if (op === 'push') {
+      if (!who.seated) return json({ error: 'Take a seat to turn on your camera' }, 403);
+      const tracks = (b.tracks || []).slice(0, 2).map((t) => ({ location: 'local', mid: String(t.mid), trackName: t.trackName === 'audio' ? 'audio' : 'video' }));
+      const { sessionId } = await call('POST', '/sessions/new');
+      const r = await call('POST', `/sessions/${sessionId}/tracks/new`, { sessionDescription: { type: 'offer', sdp: String(b.sdp || '') }, tracks });
+      return json({ sessionId, ...r });
+    }
+    if (op === 'pull') {
+      const sessionId = sid(b.sessionId) || (await call('POST', '/sessions/new')).sessionId;
+      const tracks = (b.tracks || []).slice(0, 20).filter((t) => sid(t.sessionId)).map((t) => ({ location: 'remote', sessionId: t.sessionId, trackName: t.trackName === 'audio' ? 'audio' : 'video' }));
+      const r = await call('POST', `/sessions/${sessionId}/tracks/new`, { tracks });
+      return json({ sessionId, ...r });
+    }
+    const sessionId = sid(b.sessionId);
+    if (!sessionId) return json({ error: 'bad session' }, 400);
+    if (op === 'renegotiate') return json(await call('PUT', `/sessions/${sessionId}/renegotiate`, { sessionDescription: { type: 'answer', sdp: String(b.sdp || '') } }));
+    return json(await call('PUT', `/sessions/${sessionId}/tracks/close`, { tracks: (b.mids || []).slice(0, 20).map((m) => ({ mid: String(m) })), force: true }));
+  } catch (e) {
+    return json({ error: e.message || 'Video relay error' }, 503);
   }
 }

@@ -231,3 +231,11 @@ a { color: var(--accent); }
 @media (max-width: 420px) { .tstat > b { font-size: 17px; } .tstats { gap: 6px; } }
 a.btn { text-decoration: none; }
 .bottag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: #eef0f3; color: var(--ink-2); padding: 1px 5px; border-radius: 5px; vertical-align: 1px; }
+
+/* webcams */
+.camlayer { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+.camtile { position: fixed; border-radius: 50%; overflow: hidden; background: #1d2a24; border: 2.5px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); transition: left .25s, top .25s; }
+.camtile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camtile.me video { transform: scaleX(-1); }
+.camtile .micoff { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); border: 2px solid #fff; }
+.iconbtn#cam.on { color: var(--accent-2); background: var(--accent-soft); }

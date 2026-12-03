@@ -113,6 +113,13 @@ export class Table extends DurableObject {
     if (!this.T) return json({ error: 'No table with that code' }, 404);
     if (path.startsWith('/mtt/') && this.T.mtt) return this.mttMessage(path, await request.json());
     if (path === '/info') return json(this.publicInfo());
+    if (path === '/rtc-check' && request.method === 'POST') {
+      // The video relay may be used only by someone known to this table; sending video needs a seat.
+      const b = await request.json();
+      const known = this.T.auth[b.pid];
+      if (!known || known !== await sha256Hex(String(b.token || ''))) return json({ ok: false }, 403);
+      return json({ ok: true, seated: this.T.seats.some((x) => x && x.pid === b.pid) });
+    }
     if (path === '/ws') return this.connect(request, url);
     if (path === '/hands') return json({ table: this.T.id, settings: this.T.settings, hands: this.T.history.slice().reverse() });
     const m = path.match(/^\/hands\/(\d+)$/);
@@ -224,6 +231,13 @@ export class Table extends DurableObject {
         seat.timeouts = 0;
         if (seat.away) seat.away = false;
         this.afterAction();
+        break;
+      }
+
+      case 'cam': {
+        if (!seat) return;
+        const session = typeof msg.session === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(msg.session) ? msg.session : null;
+        seat.cam = msg.on && session ? { session, mic: msg.mic !== false } : null;
         break;
       }
 
@@ -646,7 +660,7 @@ export class Table extends DurableObject {
     const mySeat = T.seats.findIndex((s) => s && s.pid === pid);
     const seats = T.seats.map((s, i) => s && {
       name: s.name, stack: s.stack, away: !!s.away, buyIns: s.buyIns, place: s.place || null,
-      connected: !!s.bot || connected.has(s.pid), host: s.pid === T.hostPid, me: i === mySeat, bot: !!s.bot,
+      connected: !!s.bot || connected.has(s.pid), host: s.pid === T.hostPid, me: i === mySeat, bot: !!s.bot, cam: s.cam && connected.has(s.pid) ? s.cam : null,
     });
     let hand = null;
     if (h) {

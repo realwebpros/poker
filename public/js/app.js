@@ -1,6 +1,7 @@
 // Square Deal app: home screen, table screen, fairness checks. No build step, plain modules.
 import { RANKS, SUITS, SUIT_SYMBOL } from './cards.js';
 import { randomHex, verifyHand } from './shuffle.js';
+import { CAMS } from './cams.js';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +28,7 @@ const ICONS = {
   warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
 };
 const icon = (n) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -267,6 +269,8 @@ const TABLE = {
       return;
     }
     remember(code, info.name);
+    CAMS.attach(code, ME, (o) => this.send(o));
+    CAMS.onChange = () => this.renderCamButton();
     this.connect();
     this.timer = setInterval(() => this.tick(), 1000);
     this.ping = setInterval(() => { if (this.ws && this.ws.readyState === 1 && !document.hidden) this.ws.send('ping'); }, 25000);
@@ -278,6 +282,7 @@ const TABLE = {
     clearInterval(this.timer); clearInterval(this.ping);
     try { this.ws.close(); } catch {}
     this.ws = null;
+    CAMS.detach();
     if (this.wake) { this.wake.release().catch(() => {}); this.wake = null; }
     document.querySelector('.conn')?.remove();
   },
@@ -305,7 +310,7 @@ const TABLE = {
 
   onState(S) {
     const prev = this.S;
-    if (S.me.movedTo) { toast('You are moving to another table'); return go(`/t/${S.me.movedTo}`, true); }
+    if (S.me.movedTo) { toast('You are moving to another table'); UI.camBack = CAMS.camOn; return go(`/t/${S.me.movedTo}`, true); }
     this.S = S;
     this.offset = S.now - Date.now();
     // New hand: forget per-hand UI choices.
@@ -345,7 +350,51 @@ const TABLE = {
     }
     if (S.me.out && prev && !prev.me.out) toast(`You finished ${ordinal(S.me.out)}`, 5000);
     this.render();
+    this.syncCams(prev);
     this.checkProofs();
+  },
+
+  // Webcams: pull everyone else's, keep my own going only while I have a seat.
+  syncCams(prev) {
+    const S = this.S;
+    if (S.me.seat < 0 && CAMS.camOn) CAMS.stopPush(false);
+    if (S.me.seat >= 0 && UI.camBack && !CAMS.camOn) { UI.camBack = false; CAMS.start(); }
+    // The server forgets my camera if my connection dropped: tell it again.
+    const mine = S.me.seat >= 0 ? S.table.seats[S.me.seat] : null;
+    if (mine && CAMS.camOn && !mine.cam && prev) CAMS.announce();
+    const cams = S.table.seats.map((x, i) => (x && x.cam ? { seat: i, session: x.cam.session, mic: x.cam.mic, me: x.me } : null)).filter(Boolean);
+    if (CAMS.camOn && S.me.seat >= 0 && !cams.some((c) => c.me)) cams.push({ seat: S.me.seat, session: CAMS.pushSession, mic: CAMS.micOn, me: true });
+    CAMS.sync(cams.filter((c) => !c.me));
+    CAMS.layout(cams);
+  },
+
+  renderCamButton() {
+    const b = app.querySelector('#cam');
+    if (!b) return;
+    b.classList.toggle('on', CAMS.camOn);
+    b.innerHTML = icon('video') + (CAMS.starting ? '<span class="dot"></span>' : '');
+    if (UI.sheet === 'cam') this.camSheet(true);
+  },
+
+  camSheet(refresh) {
+    const S = this.S;
+    const seated = S.me.seat >= 0;
+    const body = `
+      ${CAMS.error ? `<div class="check"><span class="no">!</span><span>${esc(CAMS.error)}</span></div>` : ''}
+      <label class="toggle"><span><b>My camera</b><small>${seated ? 'Your face shows next to your seat, with your mic. Nothing is recorded.' : 'Take a seat to turn on your camera.'}</small></span>
+        <input type="checkbox" class="switch" id="c-cam" ${CAMS.camOn || CAMS.starting ? 'checked' : ''} ${seated ? '' : 'disabled'}></label>
+      <label class="toggle"><span><b>My microphone</b><small>Table talk. Turn it off to listen only.</small></span>
+        <input type="checkbox" class="switch" id="c-mic" ${CAMS.micOn ? 'checked' : ''}></label>
+      <label class="toggle"><span><b>Hear the table</b><small>Other players' voices.</small></span>
+        <input type="checkbox" class="switch" id="c-snd" ${CAMS.soundOn ? 'checked' : ''}></label>
+      <p class="small muted" style="margin-bottom:0">Video goes only to people at this table, through Cloudflare's video relay. Small video uses little data, but it does use some.</p>`;
+    const wire = (el) => {
+      el.querySelector('#c-cam').onchange = (e) => (e.target.checked ? CAMS.start() : CAMS.stopPush(true));
+      el.querySelector('#c-mic').onchange = (e) => CAMS.setMic(e.target.checked);
+      el.querySelector('#c-snd').onchange = (e) => CAMS.setSound(e.target.checked);
+    };
+    if (refresh) { const el = document.querySelector('.sheet-body'); if (el) { el.innerHTML = body; wire(el); } return; }
+    sheet('Cameras and sound', body, (el) => { UI.sheet = 'cam'; wire(el); });
   },
 
   async keepAwake() {
@@ -399,6 +448,7 @@ const TABLE = {
           <button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
           <div class="title" id="title"></div>
           <button class="fair-chip" id="fair">${icon('shield')}<span>Fair</span></button>
+          <button class="iconbtn" id="cam" aria-label="Cameras">${icon('video')}</button>
           <button class="iconbtn" id="chat" aria-label="Chat">${icon('chat')}</button>
           <button class="iconbtn" id="menu" aria-label="Table menu">${icon('menu')}</button>
         </div>
@@ -410,6 +460,8 @@ const TABLE = {
       game.querySelector('#home').onclick = () => go('/');
       game.querySelector('#fair').onclick = () => this.fairSheet();
       game.querySelector('#chat').onclick = () => this.chatSheet();
+      game.querySelector('#cam').onclick = () => { CAMS.setSound(CAMS.soundOn); this.camSheet(); };
+      this.renderCamButton();
       game.querySelector('#menu').onclick = () => this.menuSheet();
       game.querySelector('#banner').addEventListener('click', (e) => {
         if (e.target.closest('[data-standings]')) { e.preventDefault(); this.standings(); }
@@ -1000,7 +1052,7 @@ const st = () => TABLE.S.table.settings;
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 
 let resizeT;
-window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (TABLE.S && app.querySelector('#stage')) TABLE.renderStage(); }, 120); });
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (TABLE.S && app.querySelector('#stage')) { TABLE.renderStage(); CAMS.layout(); } }, 120); });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && TABLE.code && TABLE.ws && TABLE.ws.readyState > 1 && !TABLE.closing) TABLE.connect();
   if (!document.hidden && TOURNEY.code && TOURNEY.ws && TOURNEY.ws.readyState > 1 && !TOURNEY.closing) TOURNEY.connect();

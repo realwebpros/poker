@@ -20,7 +20,6 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
-    if (url.hostname === 'www.wpn.us') { url.hostname = 'wpn.us'; return Response.redirect(url.toString(), 301); }
 
     if (path === '/api/tables' && request.method === 'POST') {
       let body;

@@ -345,4 +345,25 @@ body:has(#stage.story) .talkbtn { bottom: auto; top: calc(268px + env(safe-area-
 .stage.across .seat, .stage.across .empty-seat, .stage.across .seat-dot, .stage.across .chatpop { transform: translate(-50%, -100%) rotateX(-46deg); transform-origin: 50% 100%; }
 .stage.across .seat { margin-top: 22px; }
 .stage.across .seat.me { margin-top: 40px; }
-.stage.across .watermark { display: none; }
+.stage.across .watermark:not(.sponsor) { display: none; }
+
+/* members + sponsored tournaments */
+.acct { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; background: #fff; border-radius: 14px; padding: 10px 14px; margin: 0 0 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); font-size: 13.5px; }
+.acct .icon { width: 18px; height: 18px; color: var(--accent); }
+.acct > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.linkbtn { background: none; border: 0; color: var(--ink-2); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; padding: 0; }
+.sponsored .pill { white-space: nowrap; }
+.splogo-sm { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; background: #fff; flex: none; box-shadow: 0 0 0 1px var(--line); }
+.splogo-md { width: 64px; height: 64px; object-fit: contain; border-radius: 12px; background: #fff; flex: none; box-shadow: 0 0 0 1px var(--line); }
+.sponsorcard .spname { font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+.sponsorcard .spname a { color: inherit; }
+.prizes { display: grid; gap: 6px; margin-top: 12px; }
+.prize { display: flex; gap: 10px; align-items: baseline; background: #fff8e8; border-radius: 10px; padding: 8px 12px; }
+.prize span { font-size: 12px; font-weight: 800; color: #8a5a00; min-width: 30px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 8px 0; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+select.input { appearance: auto; }
+.claim h3 { display: flex; gap: 8px; align-items: center; margin: 14px 0 6px; font-size: 16px; }
+.claimdone { display: flex; gap: 10px; align-items: center; background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+.watermark.sponsor { display: flex; flex-direction: column; align-items: center; gap: 4px; color: rgba(255,255,255,.5); top: 16%; letter-spacing: .02em; font-size: 12px; }
+.watermark.sponsor img { width: 54px; height: 54px; object-fit: contain; border-radius: 10px; background: rgba(255,255,255,.92); padding: 4px; opacity: .9; }

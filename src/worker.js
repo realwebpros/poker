@@ -1,10 +1,11 @@
 // Square Deal: routes requests to tables (Durable Objects), the public lobby, and the app files.
 import { DurableObject } from 'cloudflare:workers';
 import { Table } from './table.js';
+import { Members } from './members.js';
 import { Tourney } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
 
-export { Table, Tourney };
+export { Table, Tourney, Members };
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 const json = (o, status = 200) => new Response(JSON.stringify(o), {
@@ -39,6 +40,23 @@ export default {
       return json({ error: 'Could not make a table, try again' }, 503);
     }
 
+    // Members: sign up / sign in by a code sent to the email address.
+    const au = path.match(/^\/api\/(auth\/start|auth\/verify|me|me\/name)$/);
+    if (au && request.method === 'POST') {
+      const op = { 'auth/start': '/start', 'auth/verify': '/verify', me: '/whois', 'me/name': '/name' }[au[1]];
+      const body = await request.text();
+      if (op === '/start') { // a little per-address limit on top of the per-email one
+        const ip = request.headers.get('cf-connecting-ip') || '';
+        if (env.LOBBY) {
+          const r = await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/rate', { method: 'POST', body: JSON.stringify({ key: 'ip:' + ip, max: 20 }) });
+          if (r.status === 429) return json({ error: 'Too many tries from here. Try again later.' }, 429);
+        }
+      }
+      try {
+        return await env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members' + op, { method: 'POST', body });
+      } catch (e) { console.log('members error', e.message); return json({ error: 'Could not send the email, try again' }, 503); }
+    }
+
     if (path === '/api/tourneys' && request.method === 'POST') {
       let body;
       try { body = await request.json(); } catch { return json({ error: 'bad request' }, 400); }
@@ -65,11 +83,11 @@ export default {
     const mm = path.match(/^\/api\/m\/([A-Z0-9]{6})(\/.*)?$/i);
     if (mm) {
       const sub = mm[2] || '/info';
-      if (!/^\/(info|ws)$/.test(sub)) return json({ error: 'not found' }, 404);
+      if (!/^\/(info|ws|logo)$/.test(sub)) return json({ error: 'not found' }, 404);
       const inner = new URL(`https://tourney${sub}`);
       inner.search = url.search;
       const r = await env.TOURNEY.get(env.TOURNEY.idFromName(mm[1].toUpperCase())).fetch(new Request(inner, request));
-      if (sub === '/ws') return r;
+      if (sub === '/ws' || sub === '/logo') return r;
       const res = new Response(r.body, r);
       res.headers.set('cache-control', 'no-store');
       return res;
@@ -91,9 +109,34 @@ export default {
       return res;
     }
 
-    if (path === '/api/admin/close' && request.method === 'POST') {
+    const isAdmin = () => {
       const key = request.headers.get('x-admin-key') || '';
-      if (!env.ADMIN_KEY || key.length < 20 || !timingSafe(key, env.ADMIN_KEY)) return json({ error: 'Not allowed' }, 403);
+      return !!env.ADMIN_KEY && key.length >= 20 && timingSafe(key, env.ADMIN_KEY);
+    };
+    if (path.startsWith('/api/admin/') && !isAdmin()) return json({ error: 'Not allowed' }, 403);
+
+    if (path === '/api/admin/sponsored' && request.method === 'POST') {
+      // A sponsored big tournament. The admin's own device is its host (can start it early or pause it).
+      const b = await request.json().catch(() => ({}));
+      const pid = String(b.pid || ''), token = String(b.token || '');
+      if (!/^[a-z0-9]{8,40}$/.test(pid) || token.length < 20) return json({ error: 'bad identity' }, 400);
+      const tokenHash = await sha256Hex(token);
+      for (let tries = 0; tries < 5; tries++) {
+        const code = newCode();
+        const t = await env.TABLE.get(env.TABLE.idFromName(code)).fetch('https://table/info');
+        if (t.status !== 404) continue;
+        const r = await env.TOURNEY.get(env.TOURNEY.idFromName(code)).fetch('https://tourney/init', {
+          method: 'POST', body: JSON.stringify({ code, pid, tokenHash, settings: b.settings || {}, sponsor: b.sponsor || {}, logo: b.logo || null }),
+        });
+        if (r.status === 200) return json({ code });
+      }
+      return json({ error: 'Could not make the tournament, try again' }, 503);
+    }
+    const av = path.match(/^\/api\/admin\/tourney\/([A-Z0-9]{6})$/i);
+    if (av) return env.TOURNEY.get(env.TOURNEY.idFromName(av[1].toUpperCase())).fetch('https://tourney/admin-view');
+    if (path === '/api/admin/members') return env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/list');
+
+    if (path === '/api/admin/close' && request.method === 'POST') {
       const b = await request.json().catch(() => ({}));
       const id = String(b.id || '').toUpperCase();
       if (!/^[A-Z0-9]{4,8}$/.test(id)) return json({ error: 'bad id' }, 400);
@@ -105,8 +148,6 @@ export default {
     }
 
     if (path === '/api/admin/games') {
-      const key = request.headers.get('x-admin-key') || '';
-      if (!env.ADMIN_KEY || key.length < 20 || !timingSafe(key, env.ADMIN_KEY)) return json({ error: 'Not allowed' }, 403);
       return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/games');
     }
 
@@ -133,6 +174,15 @@ export class Lobby extends DurableObject {
       await this.ctx.storage.put('g:' + info.id, { ...old, ...info, first: old?.first || info.last });
       return json({ ok: true });
     }
+    if (url.pathname === '/rate') { // { key, max } per hour
+      const { key, max } = await request.json();
+      const now = Date.now();
+      const r = (await this.ctx.storage.get('r:' + key)) || { n: 0, since: now };
+      if (now - r.since > 3600000) { r.n = 0; r.since = now; }
+      r.n++;
+      await this.ctx.storage.put('r:' + key, r);
+      return json({ ok: r.n <= max }, r.n <= max ? 200 : 429);
+    }
     if (url.pathname === '/forget') {
       const { ids } = await request.json();
       await this.ctx.storage.delete(ids.map((id) => 'g:' + id));
@@ -158,15 +208,18 @@ export class Lobby extends DurableObject {
       if (shut && now - shut < 3600000) return json({ ok: true, closed: true });
       if (info.public && (info.players > 0 || info.mode === 'mtt')) tables[info.id] = { ...info, at: now };
       else delete tables[info.id];
-      for (const [k, v] of Object.entries(tables)) if (now - v.at > 6 * 3600 * 1000) delete tables[k];
+      for (const [k, v] of Object.entries(tables)) if (now - v.at > 6 * 3600 * 1000 && !listedLong(v, now)) delete tables[k];
       await this.ctx.storage.put('tables', tables);
       return json({ ok: true });
     }
-    const list = Object.values(tables).filter((t) => now - t.at < 6 * 3600 * 1000)
+    const list = Object.values(tables).filter((t) => now - t.at < 6 * 3600 * 1000 || listedLong(t, now))
       .sort((a, b) => b.players - a.players || b.at - a.at).slice(0, 100);
     return json({ tables: list });
   }
 }
+
+// A sponsored tournament stays listed while sign-ups are open, until 6 hours past its start time.
+const listedLong = (t, now) => !!t.sponsor && (!t.sponsor.startAt || t.sponsor.startAt > now - 6 * 3600 * 1000);
 
 // Webcams: the phone asks us, we ask Cloudflare's video relay (Realtime SFU) with the app secret.
 async function relay(env, code, op, request) {

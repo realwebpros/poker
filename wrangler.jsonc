@@ -13,14 +13,16 @@
     "bindings": [
       { "name": "TABLE", "class_name": "Table" },
       { "name": "LOBBY", "class_name": "Lobby" },
-      { "name": "TOURNEY", "class_name": "Tourney" }
+      { "name": "TOURNEY", "class_name": "Tourney" },
+      { "name": "MEMBERS", "class_name": "Members" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Table", "Lobby"] },
-    { "tag": "v2", "new_sqlite_classes": ["Tourney"] }
+    { "tag": "v2", "new_sqlite_classes": ["Tourney"] },
+    { "tag": "v3", "new_sqlite_classes": ["Members"] }
   ],
-  "vars": { "REALTIME_APP_ID": "be949f3142f47fea7bd4e890e1d5666c" },
+  "vars": { "REALTIME_APP_ID": "be949f3142f47fea7bd4e890e1d5666c", "MAIL_FROM": "Square Deal <noreply@webpros.net>", "CLAIMS_TO": "hello@webpros.net" },
   "workers_dev": true,
   "routes": [
     { "pattern": "wpn.us", "custom_domain": true },

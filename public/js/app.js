@@ -28,6 +28,8 @@ const ICONS = {
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
   bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
   mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
@@ -46,8 +48,66 @@ const ME = (() => {
   if (!pid || !token) { pid = randomHex(10); token = randomHex(24); store.set('pid', pid); store.set('token', token); }
   return { pid, token };
 })();
+// Members: sign in with an emailed code. The device then carries the member's identity (pid + token).
+const member = () => store.get('member', null);
+async function refreshMember() {
+  try {
+    const { member: m } = await api('/api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token }) });
+    store.set('member', m);
+    return m;
+  } catch { return member(); }
+}
+function signInSheet(after, why = '') {
+  let email = member()?.email || '';
+  const step1 = () => `${why ? `<p class="muted" style="margin-top:0">${esc(why)}</p>` : ''}
+    <form id="sf1"><label class="field"><span>Your email</span><input class="input" id="sem" type="email" autocomplete="email" inputmode="email" required value="${esc(email)}" placeholder="you@example.com"></label>
+    <button class="btn primary" style="width:100%">Email me a code</button></form>
+    <p class="small muted">Free. No password: we email you a 6-digit code each time you sign in on a new device. We use your email only to sign you in and to reach you if you win a prize.</p>`;
+  const step2 = (dev) => `<p style="margin-top:0">We sent a code to <b>${esc(email)}</b>.</p>
+    <form id="sf2"><label class="field"><span>6-digit code</span><input class="input code-input" id="scode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required value="${dev || ''}"></label>
+    <button class="btn primary" style="width:100%">Sign in</button></form>
+    <p class="small muted">Not there? Check spam, or <a href="#" id="sback">use a different email</a>.</p>`;
+  sheet('Sign in or join', step1(), function mount(body) {
+    const f1 = body.querySelector('#sf1');
+    if (f1) f1.onsubmit = async (e) => {
+      e.preventDefault();
+      email = body.querySelector('#sem').value.trim();
+      const btn = f1.querySelector('button'); btn.disabled = true;
+      try {
+        const r = await api('/api/auth/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
+        body.innerHTML = step2(r.dev); mount(body); body.querySelector('#scode').focus();
+      } catch (err) { toast(err.message); btn.disabled = false; }
+    };
+    const back = body.querySelector('#sback');
+    if (back) back.onclick = (e) => { e.preventDefault(); body.innerHTML = step1(); mount(body); };
+    const f2 = body.querySelector('#sf2');
+    if (f2) f2.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = f2.querySelector('button'); btn.disabled = true;
+      try {
+        const r = await api('/api/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, code: body.querySelector('#scode').value, pid: ME.pid, token: ME.token, name: getName() }) });
+        ME.pid = r.pid; ME.token = r.token; store.set('pid', r.pid); store.set('token', r.token);
+        store.set('member', { email: r.email, name: r.name, created: r.created });
+        if (r.name && !getName()) setName(r.name);
+        closeSheet();
+        toast(`Signed in as ${r.email}`);
+        after && after();
+      } catch (err) { toast(err.message); btn.disabled = false; }
+    };
+  });
+}
+function signOut() {
+  if (!confirm('Sign out on this device? Your tables stay, but this device plays as a guest until you sign in again.')) return;
+  ME.pid = randomHex(10); ME.token = randomHex(24);
+  store.set('pid', ME.pid); store.set('token', ME.token); store.set('member', null);
+  renderHome();
+}
 const getName = () => store.get('name', '');
-const setName = (n) => store.set('name', n.trim().slice(0, 20));
+const setName = (n) => {
+  const v = n.trim().slice(0, 20);
+  if (v && v !== store.get('name', '') && member()) fetch('/api/me/name', { method: 'POST', body: JSON.stringify({ pid: ME.pid, token: ME.token, name: v }) }).catch(() => {});
+  store.set('name', v);
+};
 
 function remember(code, name, kind = 't') {
   const list = store.get('recent', []).filter((r) => r.code !== code);
@@ -118,6 +178,8 @@ function renderHome() {
   <div class="home">
     <div class="brand"><span class="mark">♠</span>Square Deal</div>
     <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
+    <div class="acct" id="acct">${member() ? `${icon('user')}<span>Signed in as <b>${esc(member().email)}</b></span><button class="linkbtn" id="signout">Sign out</button>` : `<span>Free member account: enter sponsored tournaments with real prizes.</span><button class="btn small" id="signin">Sign in or join</button>`}</div>
+    <div id="sponsored"></div>
 
     <div class="card-panel">
       <label class="field"><span>Your name at the table</span>
@@ -151,6 +213,12 @@ function renderHome() {
     <p class="foot"><a href="/fair">How the shuffle is kept honest</a> · <a href="/terms">Terms</a> · Play chips only, no real money.</p>
   </div>`;
 
+  const wireAcct = () => {
+    const si = app.querySelector('#signin'); if (si) si.onclick = () => signInSheet(renderHome);
+    const so = app.querySelector('#signout'); if (so) so.onclick = signOut;
+  };
+  wireAcct();
+  if (member()) refreshMember().then((m) => { if (!m && app.querySelector('#acct')) renderHome(); });
   const nameEl = app.querySelector('#name');
   nameEl.addEventListener('change', () => setName(nameEl.value));
   app.querySelector('#new').onclick = () => { setName(nameEl.value); newTableSheet(); };
@@ -173,9 +241,19 @@ function renderHome() {
     go(`/t/${code}`);
   };
   app.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
-  api('/api/lobby').then(({ tables }) => {
+  api('/api/lobby').then(({ tables: all }) => {
     const el = app.querySelector('#lobby');
     if (!el) return;
+    const sponsored = all.filter((t) => t.sponsor);
+    const tables = all.filter((t) => !t.sponsor);
+    const sp = app.querySelector('#sponsored');
+    if (sp && sponsored.length) {
+      sp.innerHTML = `<div class="card-panel sponsored"><h2 class="row">${icon('trophy')} Sponsored tournaments</h2>${sponsored.map((t) => `
+        <a class="list-item" href="/m/${t.id}" data-link><span class="row" style="gap:10px;min-width:0">${t.sponsor.hasLogo ? `<img class="splogo-sm" src="/api/m/${t.id}/logo" alt="">` : ''}<span style="min-width:0"><b>${esc(t.name)}</b><br>
+        <span class="small muted">${t.sponsor.charity ? 'For charity · ' : ''}1st: ${esc(t.sponsor.prizes[0] || 'a prize')}${t.sponsor.startAt ? ` · starts ${whenText(t.sponsor.startAt)}` : ''}</span></span></span>
+        <span class="pill green">Free · ${t.players} in</span></a>`).join('')}</div>`;
+      sp.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
+    }
     el.innerHTML = tables.length ? tables.map((t) => `
       <a class="list-item" href="/${t.mode === 'mtt' ? 'm' : 't'}/${t.id}" data-link><span><b>${esc(t.name)}</b><br>
       <span class="small muted">${t.mode === 'mtt' ? 'Multi-table tournament · sign-ups open' : t.mode === 'tourney' ? 'Tournament' : 'Cash game'} · blinds ${t.sb}/${t.bb}</span></span>
@@ -183,6 +261,14 @@ function renderHome() {
       : '<div class="empty">No public tables right now. Make one and switch on "List it publicly".</div>';
     el.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
   }).catch(() => { const el = app.querySelector('#lobby'); if (el) el.innerHTML = '<div class="empty">Could not load public tables.</div>'; });
+}
+
+function whenText(ms) {
+  const d = new Date(ms);
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return sameDay ? `today ${t}` : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${t}`;
 }
 
 function segHTML(key, options, label = (v) => v) {
@@ -564,7 +650,9 @@ const TABLE = {
     const fresh = (key) => { if (UI.seen.has(key)) return ''; UI.seen.add(key); return 'fresh'; };
 
     let html = '<div class="felt">';
-    html += '<div class="watermark">SQUARE DEAL</div>';
+    const spn = st().sponsor;
+    if (spn && S.tourney?.mtt) html += `<div class="watermark sponsor">${spn.hasLogo ? `<img src="/api/m/${S.tourney.mtt}/logo" alt="">` : ''}<span>${esc(spn.name)}</span></div>`;
+    else html += '<div class="watermark">SQUARE DEAL</div>';
     // center: board, pot, result or waiting text
     html += '<div class="center">';
     if (h) {
@@ -1176,6 +1264,12 @@ const TOURNEY = {
 
   send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); else toast('Not connected yet'); },
 
+  reconnect() { // after signing in: the tournament learns who I am when I connect
+    const old = this.ws; this.ws = null;
+    try { old && old.close(); } catch {}
+    this.connect();
+  },
+
   onState(S) {
     const prev = this.S;
     this.S = S;
@@ -1212,16 +1306,36 @@ const TOURNEY = {
     const me = S.me;
     document.title = `${set.name} · Square Deal`;
     const total = T.players.length;
+    const sp = set.sponsor;
     let main = '';
-    if (T.status === 'waiting') {
+    if (T.status === 'waiting' && sp) {
+      main = `<h2>Free to enter</h2><p class="muted" style="margin-top:0"><b>${total}</b> signed up${set.maxPlayers < 90 ? ` of ${set.maxPlayers}` : ''}.${sp.startAt ? ` Starts <b>${whenText(sp.startAt)}</b>.` : ''} Open to US residents 18 and older${sp.excluded.length ? ` (not ${sp.excluded.join(', ')})` : ''}. One entry per person.</p>`;
+      if (me.registered) main += `<div class="row wrap"><span class="pill green">✓ You're in as ${esc(me.name)}</span><button class="btn ghost small" data-do="unregister">Leave the list</button></div><p class="small muted">Be here at the start time: the tournament deals you in automatically, and your chips are blinded away if you're not.</p>`;
+      else if (!me.member) main += `<button class="btn primary" id="spsign" style="width:100%">${icon('user')} Sign in or join to enter (free)</button><p class="small muted">Prizes need a real person to send them to, so entries need a free member account.</p>`;
+      else main += `<form id="spform">
+          <label class="field"><span>Name at the table</span><input class="input" id="rname" maxlength="20" required value="${esc(getName())}" autocomplete="nickname"></label>
+          <label class="field"><span>State you live in</span><select class="input" id="rstate" required><option value="">Choose…</option>${'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ').map((c) => `<option ${sp.excluded.includes(c) ? 'disabled' : ''}>${c}</option>`).join('')}<option value="XX">I live outside the US</option></select></label>
+          <label class="check"><input type="checkbox" id="radult" required> I am 18 or older</label>
+          <label class="check"><input type="checkbox" id="rrules" required> I agree to the <a href="/rules?m=${T.id}" target="_blank">official rules</a></label>
+          <button class="btn primary" style="width:100%;margin-top:10px">Enter the tournament</button></form>`;
+      if (me.host) main += `<button class="btn" data-do="start" style="width:100%;margin-top:14px" ${total < 2 ? 'disabled' : ''}>${icon('play')} Start now${sp.startAt ? ' (early)' : ''}</button>`;
+    } else if (T.status === 'waiting') {
       main = `<h2>Sign-ups are open</h2><p class="muted" style="margin-top:0"><b>${total}</b> signed up${set.maxPlayers < 90 ? ` of ${set.maxPlayers}` : ''}. When the host starts, everyone is seated at random over ${Math.max(1, Math.ceil(total / set.tableSize))} table${Math.ceil(total / set.tableSize) > 1 ? 's' : ''} of up to ${set.tableSize}.</p>`;
       if (me.registered) main += `<div class="row wrap"><span class="pill green">✓ You're in as ${esc(me.name)}</span><button class="btn ghost small" data-do="unregister">Leave the list</button></div>`;
       else main += `<form class="row" id="regform"><input class="input" id="rname" maxlength="20" placeholder="Your name" value="${esc(getName())}" autocomplete="nickname" style="flex:1"><button class="btn primary">Sign me up</button></form>`;
-      if (me.host) main += `<div class="row wrap" style="margin-top:12px"><button class="btn small" data-bots="1">${icon('bot')} Add a bot</button><button class="btn small" data-bots="5">Add 5 bots</button></div>`;
+      if (me.host && !sp) main += `<div class="row wrap" style="margin-top:12px"><button class="btn small" data-bots="1">${icon('bot')} Add a bot</button><button class="btn small" data-bots="5">Add 5 bots</button></div>`;
       if (me.host) main += `<button class="btn primary" data-do="start" style="width:100%;margin-top:14px" ${total < 2 ? 'disabled' : ''}>${icon('play')} Start the tournament</button><div class="small muted" style="margin-top:6px">Nobody can sign up once it starts.</div>`;
     } else if (T.status === 'finished') {
       const w = T.places.find((p) => p.place === 1);
       main = `<h2 class="row">${icon('trophy')} ${esc(w ? w.name : '')} wins!</h2><p class="muted" style="margin-top:0">${total} players. ${me.place ? `You finished <b>${ordinal(me.place)}</b>.` : ''}</p>`;
+      if (me.claim === 'sent') main += `<div class="claimdone">${icon('gift')} <span>We have your prize details and emailed you a copy. We'll be in touch to arrange it.</span></div>`;
+      else if (me.claim === 'open') main += `<form id="claimform" class="claim"><h3>${icon('gift')} Claim your prize: ${esc(sp.prizes[me.place - 1])}</h3>
+          ${sp.charity ? `<label class="field"><span>Charity to receive it (a US registered charity)</span><input class="input" id="cch" maxlength="120" required placeholder="e.g. your local animal shelter"></label>` : ''}
+          <label class="field"><span>Your legal name</span><input class="input" id="cname" maxlength="80" required autocomplete="name"></label>
+          <label class="field"><span>${sp.charity ? 'Your mailing address (for our records)' : 'Mailing address for the prize'}</span><textarea class="input" id="caddr" maxlength="300" rows="3" required autocomplete="street-address"></textarea></label>
+          <label class="field"><span>Phone (optional)</span><input class="input" id="cphone" maxlength="30" autocomplete="tel" inputmode="tel"></label>
+          <button class="btn primary" style="width:100%">Send my details</button>
+          <p class="small muted">Claim within 7 days, as the <a href="/rules?m=${T.id}" target="_blank">official rules</a> say. Prizes worth $600 or more need a tax form first; we'll email you.</p></form>`;
     } else {
       main = `<div class="tstats"><div id="tclock">${this.clockHTML()}</div>
         <div class="tstat"><span>Players left</span><b>${T.left}</b><div class="small muted">of ${total}</div></div>
@@ -1257,6 +1371,11 @@ const TOURNEY = {
       <div class="row thead"><button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
         <div style="flex:1;min-width:0"><div class="brand" style="margin:0">${icon('trophy')}${esc(set.name)}</div><div class="small muted">Code <b>${T.id}</b> · ${T.status === 'waiting' ? 'signing up' : T.status === 'finished' ? 'finished' : T.status === 'paused' ? 'paused' : 'playing'}</div></div>
         <button class="iconbtn" id="share" aria-label="Invite">${icon('share')}</button></div>
+      ${sp ? `<div class="card-panel sponsorcard">
+        <div class="row" style="gap:14px">${sp.hasLogo ? `<img class="splogo-md" src="/api/m/${T.id}/logo" alt="${esc(sp.name)}">` : ''}<div style="min-width:0"><div class="small muted">Sponsored by</div><div class="spname">${sp.url ? `<a href="${esc(sp.url)}" target="_blank" rel="noopener">${esc(sp.name)}</a>` : esc(sp.name)}</div>${sp.about ? `<div class="small muted">${esc(sp.about)}</div>` : ''}</div></div>
+        <div class="prizes">${sp.prizes.map((p, i) => `<div class="prize"><span>${ordinal(i + 1)}</span><b>${esc(p)}</b></div>`).join('')}</div>
+        ${sp.charity ? '<p class="small" style="margin:8px 0 0">For charity: each prize goes to a charity the winner picks.</p>' : ''}
+        <p class="small muted" style="margin:8px 0 0">Free to enter, no purchase necessary. Play chips have no value. <a href="/rules?m=${T.id}" target="_blank">Official rules</a></p></div>` : ''}
       <div class="card-panel">${main}</div>
       ${tables}
       <div class="card-panel"><h2>${T.status === 'waiting' ? 'Signed up' : T.status === 'finished' ? 'Final places' : 'Standings'}</h2><div class="standings">${rows}</div></div>
@@ -1274,6 +1393,23 @@ const TOURNEY = {
     }));
     app.querySelectorAll('[data-bots]').forEach((b) => (b.onclick = () => this.send({ t: 'addbot', count: Number(b.dataset.bots) })));
     app.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => { if (confirm(`Take ${b.dataset.remove} off the list?`)) this.send({ t: 'remove', name: b.dataset.remove }); }));
+    const sps = app.querySelector('#spsign');
+    if (sps) sps.onclick = () => signInSheet(() => this.reconnect(), 'Sign in with your email to enter. It takes a minute and it is free.');
+    const spf = app.querySelector('#spform');
+    if (spf) spf.onsubmit = (e) => {
+      e.preventDefault();
+      const n = app.querySelector('#rname').value.trim();
+      const state = app.querySelector('#rstate').value;
+      if (state === 'XX') return toast('Sorry, this tournament is open to US residents only');
+      setName(n);
+      this.send({ t: 'register', name: n, state, adult: app.querySelector('#radult').checked, rules: app.querySelector('#rrules').checked });
+    };
+    const cf = app.querySelector('#claimform');
+    if (cf) cf.onsubmit = (e) => {
+      e.preventDefault();
+      if (!confirm('Send these details? You can only send them once.')) return;
+      this.send({ t: 'claim', legalName: app.querySelector('#cname').value, address: app.querySelector('#caddr').value, phone: app.querySelector('#cphone').value, charity: app.querySelector('#cch')?.value || '' });
+    };
     const f = app.querySelector('#regform');
     if (f) f.onsubmit = (e) => {
       e.preventDefault();

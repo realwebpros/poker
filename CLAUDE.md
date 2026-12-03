@@ -32,6 +32,17 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
 - Seated view (`UI.view='across'`): same `renderStage()`, CSS only: `.stage.across .felt` tips back with rotateX +
   preserve-3d, seats counter-rotate to stand up on the rim. Shots: `tools/shoot-seated.mjs` (VIEW=table to compare).
 - Bots never deal by themselves at cash tables (`humanPlaying()`): a bot-only table once ran 93 hands unattended.
+- Members (`src/members.js`, one `Members` DO): sign in with a 6-digit code emailed via SES (`src/mail.js`, hand-signed
+  SigV4; secrets `SES_KEY`/`SES_SECRET`, var `MAIL_FROM`). Codes are TYPED (not links) so it works inside an installed
+  iPhone app. A member IS a device identity: the first device's pid+token becomes the member's; other devices adopt it.
+  Local dev: `.dev.vars` has DEV=1 so `/api/auth/start` returns the code instead of emailing.
+- Sponsored tournaments: made only from `/admin` (`POST /api/admin/sponsored`, admin's device = host). `settings.sponsor`
+  (`cleanSponsor` in tourney.js): prizes 1-3, value, charity, startAt (auto-start in the alarm), excluded states, logo in
+  storage `logo` served at `/api/m/CODE/logo`. Entry needs a member (looked up at WS connect), 18+, rules, US state;
+  one per email, no bots. Winner claim form -> `M.claims`, emailed to `CLAIMS_TO` + the winner. `/rules?m=CODE` =
+  official rules built from the settings. Test: `node test/sponsored.mjs` (local only), shots `tools/shoot-sponsored.mjs`.
+- Admin Close: `/api/admin/close` -> `/admin-close` on the DO (sends `{t:'closed'}`, deletes everything); Lobby keeps an
+  `x:CODE` tombstone for an hour so late pings don't re-list it.
 - Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/squaredeal-admin.txt`
   (never in the repo). Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 

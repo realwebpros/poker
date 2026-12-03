@@ -20,6 +20,23 @@ export function cleanTourneySettings(input = {}) {
   return s;
 }
 
+// Sponsored tournaments (made only from the admin page): free to enter, a business puts up the prize.
+export const US_STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
+export function cleanSponsor(x = {}) {
+  const url = String(x.url || '').trim();
+  return {
+    name: cleanText(x.name, 60) || 'Our sponsor',
+    url: /^https:\/\/[^\s<>"]{3,200}$/.test(url) ? url : '',
+    about: cleanText(x.about, 300),
+    prizes: (Array.isArray(x.prizes) ? x.prizes : []).slice(0, 3).map((p) => cleanText(p, 120)).filter(Boolean),
+    value: Math.max(0, Math.min(1e6, Math.round(Number(x.value) || 0))),
+    charity: !!x.charity,
+    startAt: Number(x.startAt) > Date.now() ? Math.floor(Number(x.startAt)) : null,
+    excluded: (Array.isArray(x.excluded) ? x.excluded : []).map((c) => String(c).toUpperCase()).filter((c) => US_STATES.includes(c)),
+    hasLogo: false,
+  };
+}
+
 export class Tourney extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -40,7 +57,18 @@ export class Tourney extends DurableObject {
         settings: cleanTourneySettings(b.settings), status: 'waiting', players: {}, tables: {},
         clock: { elapsedMs: 0, runningSince: null }, places: [], outbox: [], lastActivity: Date.now(), notice: null,
       };
+      if (b.sponsor) { // only the worker's admin route passes this
+        const sp = cleanSponsor(b.sponsor);
+        const logo = typeof b.logo === 'string' && b.logo.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]{20,300000})$/);
+        if (logo) { await this.ctx.storage.put('logo', { type: logo[1], b64: logo[2] }); sp.hasLogo = true; }
+        this.M.settings.sponsor = sp;
+        this.M.settings.public = true;
+        this.M.claims = {};
+      }
       await this.save();
+      await this.schedule();
+      this.lobbyUpdate();
+      this.registryUpdate();
       return json({ ok: true });
     }
     if (!this.M) return json({ error: 'No tournament with that code' }, 404);
@@ -57,6 +85,18 @@ export class Tourney extends DurableObject {
       return json({ ok: true, tables: codes });
     }
     if (path === '/info') return json(this.publicInfo());
+    if (path === '/logo') {
+      const l = await this.ctx.storage.get('logo');
+      if (!l) return new Response('no logo', { status: 404 });
+      return new Response(Uint8Array.from(atob(l.b64), (c) => c.charCodeAt(0)), { headers: { 'content-type': l.type, 'cache-control': 'public, max-age=3600' } });
+    }
+    if (path === '/admin-view') { // the worker checks the admin key before it routes here
+      const M = this.M;
+      return json({
+        id: M.id, name: M.settings.name, status: M.status, sponsor: M.settings.sponsor || null, claims: M.claims || {},
+        players: Object.values(M.players).map((p) => ({ name: p.name, email: p.email || null, state: p.state || null, place: p.place, bot: !!p.bot })),
+      });
+    }
     if (path === '/ws') return this.connect(request, url);
     if (path === '/report' && request.method === 'POST') return json(await this.report(await request.json()));
     return json({ error: 'not found' }, 404);
@@ -67,6 +107,7 @@ export class Tourney extends DurableObject {
     return {
       id: M.id, name: M.settings.name, mode: 'mtt', sb: M.settings.sb, bb: M.settings.bb, maxSeats: M.settings.maxPlayers,
       players: Object.keys(M.players).length, status: M.status, public: M.settings.public && M.status === 'waiting',
+      sponsor: M.settings.sponsor || null, levelMinutes: M.settings.levelMinutes, startStack: M.settings.startStack,
     };
   }
 
@@ -79,9 +120,14 @@ export class Tourney extends DurableObject {
     const known = this.M.auth[pid];
     if (known && known !== hash) return new Response('identity mismatch', { status: 403 });
     if (!known) this.M.auth[pid] = hash;
+    let member = null;
+    if (this.M.settings.sponsor && this.env.MEMBERS) {
+      const r = await this.env.MEMBERS.get(this.env.MEMBERS.idFromName('members')).fetch('https://members/whois', { method: 'POST', body: JSON.stringify({ pid, token }) });
+      member = (await r.json()).member;
+    }
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [pid]);
-    pair[1].serializeAttachment({ pid });
+    pair[1].serializeAttachment({ pid, email: member?.email || null });
     this.M.lastActivity = Date.now();
     await this.save();
     await this.schedule();
@@ -91,9 +137,10 @@ export class Tourney extends DurableObject {
   async webSocketMessage(ws, raw) {
     const M = this.M;
     if (!M) return;
-    const { pid } = ws.deserializeAttachment() || {};
+    const { pid, email } = ws.deserializeAttachment() || {};
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    const sp = M.settings.sponsor;
     const err = (text) => ws.send(JSON.stringify({ t: 'error', text }));
     const isHost = pid === M.hostPid;
     M.lastActivity = Date.now();
@@ -103,11 +150,22 @@ export class Tourney extends DurableObject {
         if (M.status !== 'waiting') return err('This tournament has started.');
         const name = cleanText(msg.name, 20);
         if (!name) return err('Pick a name first');
+        let extra = {};
+        if (sp) {
+          if (!email) return err('Sign in with your email to enter this tournament');
+          if (!msg.adult) return err('You must be 18 or older to enter');
+          if (!msg.rules) return err('Please agree to the official rules');
+          const state = String(msg.state || '').toUpperCase();
+          if (!US_STATES.includes(state)) return err('This tournament is open to US residents only');
+          if (sp.excluded.includes(state)) return err('Sorry, this tournament is not open to residents of your state');
+          if (Object.entries(M.players).some(([p, x]) => p !== pid && x.email === email)) return err('That email is already signed up');
+          extra = { email, state };
+        }
         if (!M.players[pid]) {
           if (Object.keys(M.players).length >= M.settings.maxPlayers) return err('The tournament is full');
           if (Object.values(M.players).some((p) => p.name.toLowerCase() === name.toLowerCase())) return err('Someone already has that name');
         }
-        M.players[pid] = { name, stack: M.settings.startStack, table: null, place: null, at: M.players[pid]?.at || Date.now() };
+        M.players[pid] = { name, stack: M.settings.startStack, table: null, place: null, at: M.players[pid]?.at || Date.now(), ...extra };
         break;
       }
       case 'unregister': {
@@ -117,6 +175,7 @@ export class Tourney extends DurableObject {
       }
       case 'addbot': {
         if (!isHost || M.status !== 'waiting') return;
+        if (sp) return err('No bots in a sponsored tournament');
         if (Object.keys(M.players).length >= M.settings.maxPlayers) return err('The tournament is full');
         const n = Math.min(20, Math.max(1, Math.floor(Number(msg.count)) || 1));
         for (let k = 0; k < n && Object.keys(M.players).length < M.settings.maxPlayers; k++) {
@@ -153,9 +212,37 @@ export class Tourney extends DurableObject {
         await this.pushAll({ status: 'paused', clock: M.clock, notice: 'The tournament is paused' });
         break;
       }
+      case 'claim': { // a prize winner sends where the prize should go
+        const me = M.players[pid];
+        if (!sp || M.status !== 'finished' || !me || !me.place || !sp.prizes[me.place - 1]) return err('There is no prize to claim here');
+        if (M.claims[pid]) return err('You already sent your details');
+        const c = {
+          place: me.place, prize: sp.prizes[me.place - 1], player: me.name, email: me.email, state: me.state,
+          legalName: cleanText(msg.legalName, 80), address: cleanText(msg.address, 300), phone: cleanText(msg.phone, 30),
+          charity: sp.charity ? cleanText(msg.charity, 120) : '', at: Date.now(),
+        };
+        if (!c.legalName || !c.address || (sp.charity && !c.charity)) return err('Please fill in every box');
+        M.claims[pid] = c;
+        this.ctx.waitUntil(this.claimMail(c));
+        break;
+      }
       default: return;
     }
     await this.settle();
+  }
+
+  async claimMail(c) {
+    const { sendMail, mailReady } = await import('./mail.js');
+    if (!mailReady(this.env)) return;
+    const M = this.M;
+    const sp = M.settings.sponsor;
+    const lines = [`Tournament: ${M.settings.name} (${M.id})`, `Sponsor: ${sp.name}`, `Place: ${c.place}`, `Prize: ${c.prize}`, `Player name: ${c.player}`,
+      `Email: ${c.email}`, `State: ${c.state}`, `Legal name: ${c.legalName}`, `Address: ${c.address}`, `Phone: ${c.phone || '-'}`, ...(sp.charity ? [`Charity: ${c.charity}`] : [])];
+    try {
+      if (this.env.CLAIMS_TO) await sendMail(this.env, { to: this.env.CLAIMS_TO, subject: `Prize claim: ${M.settings.name} · ${c.place === 1 ? '1st' : c.place === 2 ? '2nd' : '3rd'} place`, text: lines.join('\n'), replyTo: c.email });
+      await sendMail(this.env, { to: c.email, subject: `We have your prize details · ${M.settings.name}`,
+        text: `Congratulations on finishing in place ${c.place} in ${M.settings.name}!\n\n${sp.charity ? `${sp.name} will give "${c.prize}" to ${c.charity} on your behalf.` : `Prize: ${c.prize}`}\n\nWe will be in touch at this email to arrange it. If the prize is worth $600 or more, we will ask you for a tax form first.\n\nWhat you sent us:\n${lines.slice(4).join('\n')}\n\nSquare Deal · https://wpn.us` });
+    } catch (e) { console.log('claim mail failed', e.message); }
   }
 
   async webSocketClose(ws) { try { ws.close(); } catch {} }
@@ -345,18 +432,25 @@ export class Tourney extends DurableObject {
     const box = M.outbox;
     M.outbox = [];
     for (const x of box) if (Date.now() - x.at < 3600000) await this.callTable(x.code, x.path, x.body);
+    const at = M.settings.sponsor?.startAt;
+    if (M.status === 'waiting' && at && Date.now() >= at - 500) {
+      const r = Object.keys(M.players).length >= 2 ? await this.start() : 'Not enough players signed up';
+      if (r) { M.notice = `Could not start on time: ${r}`; M.settings.sponsor.startAt = null; }
+    }
     await this.settle();
   }
 
   async schedule() {
     const M = this.M;
-    const t = M.outbox.length ? Date.now() + 5000 : M.lastActivity + DELETE_AFTER_MS + 1000;
+    let t = M.outbox.length ? Date.now() + 5000 : M.lastActivity + DELETE_AFTER_MS + 1000;
+    const at = M.settings.sponsor?.startAt;
+    if (M.status === 'waiting' && at) t = Math.min(t, at);
     await this.ctx.storage.setAlarm(t);
   }
 
   async save() { if (this.M) await this.ctx.storage.put('M', this.M); }
 
-  view(pid) {
+  view(pid, email = null) {
     const M = this.M;
     const started = M.status !== 'waiting';
     const L = started ? levelInfo(M.clock, M.settings) : null;
@@ -369,7 +463,8 @@ export class Tourney extends DurableObject {
     const alive = Object.values(M.players).filter((x) => !x.place);
     return {
       t: 'state', now: Date.now(),
-      me: { pid, host: pid === M.hostPid, registered: !!mine, name: mine?.name || null, table: mine?.table || null, place: mine?.place || null },
+      me: { pid, member: !!email, host: pid === M.hostPid, registered: !!mine, name: mine?.name || null, table: mine?.table || null, place: mine?.place || null,
+        claim: M.settings.sponsor && mine?.place && M.settings.sponsor.prizes[mine.place - 1] ? (M.claims[pid] ? 'sent' : 'open') : null },
       tourney: {
         id: M.id, status: M.status, notice: M.notice,
         settings: { ...M.settings, schedule: undefined },
@@ -385,8 +480,8 @@ export class Tourney extends DurableObject {
   broadcast() {
     if (!this.M) return;
     for (const ws of this.ctx.getWebSockets()) {
-      const { pid } = ws.deserializeAttachment() || {};
-      try { ws.send(JSON.stringify(this.view(pid))); } catch {}
+      const { pid, email } = ws.deserializeAttachment() || {};
+      try { ws.send(JSON.stringify(this.view(pid, email))); } catch {}
     }
     this.lobbyUpdate();
     this.registryUpdate();
@@ -401,6 +496,7 @@ export class Tourney extends DurableObject {
       humans: players.filter((p) => !p.bot).length, bots: players.filter((p) => p.bot).length,
       left: players.filter((p) => !p.place).length, tables: this.liveTables().length, created: M.created,
       winner: M.places.find((p) => p.place === 1)?.name || null,
+      sponsor: M.settings.sponsor ? M.settings.sponsor.name : null, claims: M.claims ? Object.keys(M.claims).length : 0,
     };
     const key = JSON.stringify(info);
     if (key === this.lastReg && Date.now() - (this.lastRegAt || 0) < 60000) return;

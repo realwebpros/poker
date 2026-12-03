@@ -10,17 +10,25 @@
 <link rel="stylesheet" href="/style.css">
 <style>
   .adm { max-width: 860px; margin: 0 auto; padding: 22px 16px 60px; }
-  .adm .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .adm .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
   .adm .stat { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
   .adm .stat span { display: block; font-size: 12px; color: var(--ink-2); font-weight: 600; }
   .adm .stat b { font-size: 24px; letter-spacing: -.02em; }
   .adm .grow { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--line); align-items: center; }
   .adm .grow:first-of-type { border-top: 0; }
+  .adm .grow b { overflow-wrap: anywhere; }
   .adm .grow .meta { font-size: 13px; color: var(--ink-2); }
   .adm .live { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; margin-right: 6px; box-shadow: 0 0 0 3px var(--accent-soft); }
   .adm .acts { display: flex; gap: 6px; }
   .adm .kill { color: #b42318; }
-  @media (max-width: 560px) { .adm .stats { grid-template-columns: repeat(2, 1fr); } .adm .grow { grid-template-columns: 1fr; } }
+  .adm form.spf { display: grid; gap: 4px 12px; grid-template-columns: 1fr 1fr; }
+  .adm form.spf .full { grid-column: 1 / -1; }
+  .adm .warnbox { background: #fff8e8; border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #6b4a00; }
+  .adm table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .adm table.t td, .adm table.t th { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+  .adm .detail { grid-column: 1 / -1; background: var(--bg, #f2f3f5); border-radius: 10px; padding: 10px; }
+  @media (max-width: 560px) { .adm form.spf { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .adm .stats { grid-template-columns: repeat(3, 1fr); } .adm .grow { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -39,15 +47,21 @@ const m = location.hash.match(/key=([A-Za-z0-9_-]+)/);
 if (m) { localStorage.setItem('sd.admin', m[1]); history.replaceState({}, '', '/admin'); }
 const key = localStorage.getItem('sd.admin') || '';
 const ago = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+// This device is the host of sponsored tournaments made here (it can start one early or pause it).
+const sget = (k) => { try { return JSON.parse(localStorage.getItem('sd.' + k)); } catch { return null; } };
+const rnd = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+if (!sget('pid') || !sget('token')) { localStorage.setItem('sd.pid', JSON.stringify(rnd(10))); localStorage.setItem('sd.token', JSON.stringify(rnd(24))); }
+const STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
 const MODE = { cash: 'Cash game', tourney: 'Tournament', mtt: 'Big tournament' };
 
 async function load() {
   const r = await fetch('/api/admin/games', { headers: { 'x-admin-key': key } });
   if (!r.ok) { $('#out').innerHTML = '<div class="card-panel"><h2>Not allowed</h2><p class="muted">Open the admin link with the key once on this device.</p></div>'; return; }
   const { now, games } = await r.json();
+  const { members } = await (await fetch('/api/admin/members', { headers: { 'x-admin-key': key } })).json().catch(() => ({ members: [] }));
   const LIVE = 10 * 60000;
   const tables = games.filter((g) => g.kind === 'table' && !g.tourney);
-  const live = games.filter((g) => now - g.last < LIVE && (g.kind === 'tourney' ? g.status !== 'finished' : g.online > 0));
+  const live = games.filter((g) => !g.sponsor && now - g.last < LIVE && (g.kind === 'tourney' ? g.status !== 'finished' : g.online > 0));
   const dayAgo = now - 24 * 3600000;
   const people = live.reduce((a, g) => a + (g.kind === 'table' ? g.online : 0), 0);
   const hands = games.filter((g) => g.kind === 'table').reduce((a, g) => a + (g.hands || 0), 0);
@@ -61,16 +75,24 @@ async function load() {
       <div class="meta">${who} · ${isLive ? 'playing now' : `last played ${ago(now - g.last)}`}</div></div>
       <div class="acts"><a class="btn small" href="${open}" target="_blank">${g.kind === 'tourney' ? 'Open' : 'Watch'}</a>${g.kind === 'table' ? `<a class="btn small ghost" href="/verify?t=${g.id}" target="_blank">Hands</a>` : ''}<button class="btn small ghost kill" data-kill="${g.id}" data-kind="${g.kind}" data-name="${esc(g.name)}">Close</button></div></div>`;
   };
-  const rest = games.filter((g) => !live.includes(g) && !(g.kind === 'table' && g.tourney));
+  const rest = games.filter((g) => !live.includes(g) && !(g.kind === 'table' && g.tourney) && !g.sponsor);
   $('#out').innerHTML = `
     <div class="stats">
       <div class="stat"><span>Playing now</span><b>${people}</b></div>
       <div class="stat"><span>Live games</span><b>${live.filter((g) => !g.tourney).length}</b></div>
       <div class="stat"><span>Games, last 24 h</span><b>${games.filter((g) => g.last > dayAgo && !g.tourney).length}</b></div>
-      <div class="stat"><span>Hands, 45 days</span><b>${hands.toLocaleString()}</b></div>
+      <div class="stat"><span>Members</span><b>${members.length.toLocaleString()}</b></div>
+    </div>
+    <div class="card-panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Sponsored tournaments</h2><button class="btn small primary" id="newsp">New sponsored tournament</button></div>
+      <div id="spformwrap"></div>
+      ${games.filter((g) => g.sponsor).map((g) => `<div class="grow"><div><b>${esc(g.name)}</b> <span class="small muted">${g.id} · ${esc(g.sponsor)}</span>
+        <div class="meta">${g.humans} entered · ${g.status === 'finished' ? `won by ${esc(g.winner || '?')} · ${g.claims} claim${g.claims === 1 ? '' : 's'} in` : g.status === 'waiting' ? 'signing up' : `${g.left} left`}</div></div>
+        <div class="acts"><a class="btn small" href="/m/${g.id}" target="_blank">Open</a><button class="btn small ghost" data-detail="${g.id}">Entries${g.claims ? ' + claims' : ''}</button><button class="btn small ghost kill" data-kill="${g.id}" data-kind="tourney" data-name="${esc(g.name)}">Close</button></div>
+        <div class="detail" id="d-${g.id}" hidden></div></div>`).join('') || '<div class="empty" style="margin-top:8px">None yet.</div>'}
     </div>
     <div class="card-panel"><h2>Playing now</h2>${live.filter((g) => !g.tourney).map(row).join('') || '<div class="empty">Nobody is playing right now.</div>'}</div>
     <div class="card-panel"><h2>Earlier</h2>${rest.slice(0, 200).map(row).join('') || '<div class="empty">No games yet.</div>'}</div>
+    <div class="card-panel"><h2>Members</h2>${members.slice(0, 300).map((m) => `<div class="grow"><div><b>${esc(m.email)}</b> <span class="small muted">${esc(m.name || '')}</span></div><div class="small muted">joined ${new Date(m.created).toLocaleDateString()}</div></div>`).join('') || '<div class="empty">Nobody has signed up yet.</div>'}</div>
     <p class="small muted">Watching a table shows what any watcher sees: nobody's hidden cards. Tables count as live when someone (not a bot) is connected in the last 10 minutes. ${tables.length} tables and ${games.filter((g) => g.kind === 'tourney').length} big tournaments in the last 45 days.</p>`;
 }
 // Close a game for good: everyone there is sent home and the table (or tournament and all its tables) is deleted.
@@ -84,9 +106,74 @@ $('#out').addEventListener('click', async (e) => {
   if (!r.ok) { alert('Could not close it.'); b.disabled = false; b.textContent = 'Close'; return; }
   load();
 });
+// Entries and prize claims of one sponsored tournament.
+$('#out').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-detail]');
+  if (!b) return;
+  const box = $('#d-' + b.dataset.detail);
+  if (!box.hidden) { box.hidden = true; return; }
+  const d = await (await fetch('/api/admin/tourney/' + b.dataset.detail, { headers: { 'x-admin-key': key } })).json();
+  const claims = Object.values(d.claims || {});
+  box.innerHTML = `${claims.length ? `<b>Prize claims</b><table class="t"><tr><th>Place</th><th>Prize</th><th>Winner</th><th>Send to</th></tr>${claims.map((c) => `<tr><td>${c.place}</td><td>${esc(c.prize)}${c.charity ? `<br><span class="small">Charity: <b>${esc(c.charity)}</b></span>` : ''}</td><td>${esc(c.legalName)}<br><span class="small muted">${esc(c.player)} · ${esc(c.email)} · ${esc(c.phone || '')}</span></td><td style="white-space:pre-line">${esc(c.address)}, ${esc(c.state)}</td></tr>`).join('')}</table><br>` : ''}
+    <b>Entries (${d.players.length})</b><table class="t"><tr><th>Place</th><th>Name</th><th>Email</th><th>State</th></tr>${d.players.sort((a, b) => (a.place || 999) - (b.place || 999)).map((p) => `<tr><td>${p.place || ''}</td><td>${esc(p.name)}</td><td>${esc(p.email || '')}</td><td>${esc(p.state || '')}</td></tr>`).join('')}</table>`;
+  box.hidden = false;
+});
+
+// Make a sponsored tournament.
+$('#out').addEventListener('click', (e) => {
+  if (!e.target.closest('#newsp')) return;
+  const w = $('#spformwrap');
+  if (w.innerHTML) { w.innerHTML = ''; return; }
+  const soon = new Date(Date.now() + 7 * 86400000); soon.setHours(19, 0, 0, 0);
+  const local = new Date(soon - soon.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  w.innerHTML = `<form class="spf" style="margin-top:12px">
+    <label class="field full"><span>Tournament name</span><input class="input" name="name" maxlength="40" required placeholder="e.g. Joe's Pub Thursday Freeroll"></label>
+    <label class="field"><span>Sponsor name</span><input class="input" name="sname" maxlength="60" required></label>
+    <label class="field"><span>Sponsor website (https://…, optional)</span><input class="input" name="url" maxlength="200" placeholder="https://"></label>
+    <label class="field full"><span>One line about the sponsor (optional)</span><input class="input" name="about" maxlength="300"></label>
+    <label class="field"><span>Sponsor logo (square works best)</span><input class="input" type="file" name="logo" accept="image/*"></label>
+    <label class="field"><span>Starts at (your time)</span><input class="input" type="datetime-local" name="start" value="${local}" required></label>
+    <label class="field"><span>1st place prize</span><input class="input" name="p1" maxlength="120" required placeholder="e.g. $100 gift card"></label>
+    <label class="field"><span>2nd place prize (optional)</span><input class="input" name="p2" maxlength="120"></label>
+    <label class="field"><span>3rd place prize (optional)</span><input class="input" name="p3" maxlength="120"></label>
+    <label class="field"><span>Total value of all prizes ($)</span><input class="input" type="number" name="value" min="0" step="1" required></label>
+    <label class="field"><span>Max players</span><input class="input" type="number" name="max" min="2" max="90" value="90"></label>
+    <label class="field"><span>Blinds go up every (minutes)</span><input class="input" type="number" name="lvl" min="2" max="60" value="8"></label>
+    <label class="field full"><span>Not open to residents of (state codes, e.g. NY FL RI)</span><input class="input" name="excl" placeholder="leave empty for all states + DC"></label>
+    <label class="check full"><input type="checkbox" name="charity"> Charity tournament: prizes go to a charity each winner picks</label>
+    <div class="warnbox full" id="spwarn">Rules of thumb: total prizes over $5,000 need registration and a bond in New York and Florida, and Rhode Island has rules from $500; leave those states out unless that's been done. Have a lawyer read the official rules page once before the first real prize.</div>
+    <button class="btn primary full" style="margin-top:8px">Create it</button></form>`;
+  const f = w.querySelector('form');
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(f);
+    const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Creating…';
+    let logo = null;
+    const file = fd.get('logo');
+    if (file && file.size) { // shrink to at most 256 px so it stays small
+      const img = await createImageBitmap(file);
+      const k = Math.min(1, 256 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      logo = c.toDataURL('image/png');
+      if (logo.length > 280000) logo = c.toDataURL('image/jpeg', 0.85);
+    }
+    const body = {
+      pid: sget('pid'), token: sget('token'), logo,
+      settings: { name: fd.get('name'), maxPlayers: Number(fd.get('max')) || 90, levelMinutes: Number(fd.get('lvl')) || 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'hand', public: true },
+      sponsor: { name: fd.get('sname'), url: fd.get('url'), about: fd.get('about'), prizes: [fd.get('p1'), fd.get('p2'), fd.get('p3')], value: Number(fd.get('value')),
+        charity: !!fd.get('charity'), startAt: new Date(fd.get('start')).getTime(), excluded: String(fd.get('excl') || '').toUpperCase().split(/[^A-Z]+/).filter((x) => STATES.includes(x)) },
+    };
+    const r = await fetch('/api/admin/sponsored', { method: 'POST', headers: { 'x-admin-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(j.error || 'Could not create it'); btn.disabled = false; btn.textContent = 'Create it'; return; }
+    w.innerHTML = `<div class="warnbox" style="margin-top:12px">Created <b>${j.code}</b>. Share <a href="/m/${j.code}" target="_blank">wpn.us/m/${j.code}</a> · rules at <a href="/rules?m=${j.code}" target="_blank">wpn.us/rules?m=${j.code}</a>. It also shows on the home screen under Sponsored tournaments.</div>`;
+    setTimeout(load, 1500);
+  };
+});
 $('#refresh').onclick = load;
 load();
-setInterval(() => { if (!document.hidden) load(); }, 30000); // only while the admin page is open and visible
+setInterval(() => { if (!document.hidden && !document.querySelector('#spformwrap form') && !document.querySelector('.detail:not([hidden])')) load(); }, 30000); // only while the admin page is open and visible
 </script>
 </body>
 </html>

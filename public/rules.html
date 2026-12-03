@@ -27,6 +27,7 @@ try {
   const excl = sp.excluded.length ? `, except residents of ${sp.excluded.map((c) => STATE[c] || c).join(', ')}` : '';
   out.innerHTML = `
   <div class="brand"><a href="/" style="text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><span class="mark">♠</span>Square Deal</a></div>
+  ${sp.test ? '<p class="testbar">TEST RUN. This tournament is a test; any prizes listed are examples.</p>' : ''}
   <h1 style="letter-spacing:-.02em">Official rules: ${esc(t.name)}</h1>
   <p><b>NO PURCHASE OR PAYMENT OF ANY KIND IS NECESSARY TO ENTER OR WIN. VOID WHERE PROHIBITED.</b> Entry is free. Paying for anything does not improve your chance of winning. Tournament chips are play chips with no value and cannot be bought, sold or exchanged.</p>
 
@@ -57,7 +58,7 @@ try {
   <p>If the tournament cannot run as planned because of a technical failure, error or anything else outside the Administrator's control, the Administrator may pause it, restart it, or end it and award prizes based on the standings at that time. A player's own internet connection or device is their responsibility.</p>
 
   <h2>9. Privacy and liability</h2>
-  <p>Your email is used to run this tournament and to contact you if you win. Winners' details are shared with the Sponsor only to deliver the prize. By entering, you agree to release the Sponsor and the Administrator from any claims arising from the tournament or a prize, as far as the law allows.</p>
+  <p>Your email is used to run this tournament and to contact you if you win. Winners' details are shared with the Sponsor only to deliver the prize.${sp.optIn ? ' If you tick the optional box to get offers from the Sponsor, your name, email and state are shared with the Sponsor for that; entering does not require it and does not change your chance of winning.' : ''} By entering, you agree to release the Sponsor and the Administrator from any claims arising from the tournament or a prize, as far as the law allows.</p>
 
   <h2>10. Winners list</h2>
   <p>For the names of the winners, email hello@webpros.net within 60 days after the tournament.</p>

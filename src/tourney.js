@@ -32,6 +32,10 @@ export function cleanSponsor(x = {}) {
     prizes: (Array.isArray(x.prizes) ? x.prizes : []).slice(0, 3).map((p) => cleanText(p, 120)).filter(Boolean),
     value: Math.max(0, Math.min(1e6, Math.round(Number(x.value) || 0))),
     charity: !!x.charity,
+    adText: cleanText(x.adText, 140), // shown on every table when the blinds go up
+    offer: cleanText(x.offer, 240), // shown to every player when they go out or it ends
+    optIn: !!x.optIn, // players may tick "send me offers from <sponsor>"
+    test: !!x.test, // a test run: bots allowed, not listed publicly, claims marked TEST
     startAt: Number(x.startAt) > Date.now() ? Math.floor(Number(x.startAt)) : null,
     excluded: (Array.isArray(x.excluded) ? x.excluded : []).map((c) => String(c).toUpperCase()).filter((c) => US_STATES.includes(c)),
     hasLogo: false,
@@ -63,7 +67,7 @@ export class Tourney extends DurableObject {
         const logo = typeof b.logo === 'string' && b.logo.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]{20,300000})$/);
         if (logo) { await this.ctx.storage.put('logo', { type: logo[1], b64: logo[2] }); sp.hasLogo = true; }
         this.M.settings.sponsor = sp;
-        this.M.settings.public = true;
+        this.M.settings.public = !sp.test;
         this.M.claims = {};
       }
       await this.save();
@@ -95,7 +99,9 @@ export class Tourney extends DurableObject {
       const M = this.M;
       return json({
         id: M.id, name: M.settings.name, status: M.status, sponsor: M.settings.sponsor || null, claims: M.claims || {},
-        players: Object.values(M.players).map((p) => ({ name: p.name, email: p.email || null, state: p.state || null, place: p.place, bot: !!p.bot })),
+        players: Object.values(M.players).map((p) => ({ name: p.name, email: p.email || null, state: p.state || null, place: p.place, bot: !!p.bot, optIn: !!p.optIn,
+          minutes: M.startedAt ? Math.round(((p.outAt || Date.now()) - M.startedAt) / 60000) : 0 })),
+        report: this.sponsorReport(),
       });
     }
     if (path === '/ws') return this.connect(request, url);
@@ -148,6 +154,7 @@ export class Tourney extends DurableObject {
         const name = cleanText(msg.name, 20);
         if (!name) return err('Pick a name first');
         if (!email && !(this.env.DEV && !sp)) return err('Sign in to play. It is free: just your email.');
+        if (sp && !sp.test && !email) return err('Sign in to play. It is free: just your email.');
         let extra = {};
         if (sp) {
           if (!email) return err('Sign in with your email to enter this tournament');
@@ -157,7 +164,7 @@ export class Tourney extends DurableObject {
           if (!US_STATES.includes(state)) return err('This tournament is open to US residents only');
           if (sp.excluded.includes(state)) return err('Sorry, this tournament is not open to residents of your state');
           if (Object.entries(M.players).some(([p, x]) => p !== pid && x.email === email)) return err('That email is already signed up');
-          extra = { email, state };
+          extra = { email, state, optIn: sp.optIn && !!msg.optIn };
         }
         if (!M.players[pid]) {
           if (Object.keys(M.players).length >= M.settings.maxPlayers) return err('The tournament is full');
@@ -173,7 +180,7 @@ export class Tourney extends DurableObject {
       }
       case 'addbot': {
         if (!isHost || M.status !== 'waiting') return;
-        if (sp) return err('No bots in a sponsored tournament');
+        if (sp && !sp.test) return err('No bots in a sponsored tournament');
         if (Object.keys(M.players).length >= M.settings.maxPlayers) return err('The tournament is full');
         const n = Math.min(20, Math.max(1, Math.floor(Number(msg.count)) || 1));
         for (let k = 0; k < n && Object.keys(M.players).length < M.settings.maxPlayers; k++) {
@@ -229,6 +236,22 @@ export class Tourney extends DurableObject {
     await this.settle();
   }
 
+  // What the sponsor got: people, time in front of the logo, messages shown, opt-ins.
+  sponsorReport() {
+    const M = this.M;
+    const people = Object.values(M.players).filter((p) => !p.bot);
+    const end = M.status === 'finished' ? Math.max(...Object.values(M.players).map((p) => p.outAt || 0)) : Date.now();
+    const mins = (p) => (M.startedAt ? Math.max(0, ((p.outAt || end) - M.startedAt) / 60000) : 0);
+    const levels = M.startedAt ? Math.floor(((end - M.startedAt) / 60000) / M.settings.levelMinutes) : 0;
+    return {
+      players: people.length, bots: Object.keys(M.players).length - people.length,
+      startedAt: M.startedAt || null, minutes: M.startedAt ? Math.round((end - M.startedAt) / 60000) : 0,
+      playerMinutes: Math.round(people.reduce((a, p) => a + mins(p), 0)),
+      messageViews: people.reduce((a, p) => a + Math.floor(mins(p) / M.settings.levelMinutes) + 1, 0), levels,
+      optIns: people.filter((p) => p.optIn).length, states: [...new Set(people.map((p) => p.state).filter(Boolean))].length,
+    };
+  }
+
   async claimMail(c) {
     const { sendMail, mailReady } = await import('./mail.js');
     if (!mailReady(this.env)) return;
@@ -237,7 +260,7 @@ export class Tourney extends DurableObject {
     const lines = [`Tournament: ${M.settings.name} (${M.id})`, `Sponsor: ${sp.name}`, `Place: ${c.place}`, `Prize: ${c.prize}`, `Player name: ${c.player}`,
       `Email: ${c.email}`, `State: ${c.state}`, `Legal name: ${c.legalName}`, `Address: ${c.address}`, `Phone: ${c.phone || '-'}`, ...(sp.charity ? [`Charity: ${c.charity}`] : [])];
     try {
-      if (this.env.CLAIMS_TO) await sendMail(this.env, { to: this.env.CLAIMS_TO, subject: `Prize claim: ${M.settings.name} · ${c.place === 1 ? '1st' : c.place === 2 ? '2nd' : '3rd'} place`, text: lines.join('\n'), replyTo: c.email });
+      if (this.env.CLAIMS_TO) await sendMail(this.env, { to: this.env.CLAIMS_TO, subject: `${sp.test ? '[TEST] ' : ''}Prize claim: ${M.settings.name} · ${c.place === 1 ? '1st' : c.place === 2 ? '2nd' : '3rd'} place`, text: lines.join('\n'), replyTo: c.email });
       await sendMail(this.env, { to: c.email, subject: `We have your prize details · ${M.settings.name}`,
         text: `Congratulations on finishing in place ${c.place} in ${M.settings.name}!\n\n${sp.charity ? `${sp.name} will give "${c.prize}" to ${c.charity} on your behalf.` : `Prize: ${c.prize}`}\n\nWe will be in touch at this email to arrange it. If the prize is worth $600 or more, we will ask you for a tax form first.\n\nWhat you sent us:\n${lines.slice(4).join('\n')}\n\nSquare Deal · https://wpn.us` });
     } catch (e) { console.log('claim mail failed', e.message); }
@@ -260,6 +283,7 @@ export class Tourney extends DurableObject {
     pids.forEach((p, i) => groups[i % k].push(p));
     const now = Date.now();
     M.clock = { elapsedMs: 0, runningSince: now };
+    M.startedAt = now;
     M.status = 'running';
     const made = [];
     for (let g = 0; g < k; g++) {
@@ -309,6 +333,7 @@ export class Tourney extends DurableObject {
       M.players[pid].stack = 0;
       M.players[pid].table = null;
       M.places.push({ place, name: M.players[pid].name });
+      M.players[pid].outAt = Date.now();
       res.places[pid] = place;
       tbl.pids = tbl.pids.filter((p) => p !== pid);
     });
@@ -317,6 +342,7 @@ export class Tourney extends DurableObject {
     if (alive === 1 && M.status !== 'finished') {
       const [, w] = Object.entries(M.players).find(([, p]) => !p.place);
       w.place = 1;
+      w.outAt = Date.now();
       M.places.push({ place: 1, name: w.name });
       M.status = 'finished';
       if (M.clock.runningSince) { M.clock.elapsedMs += Date.now() - M.clock.runningSince; M.clock.runningSince = null; }

@@ -486,6 +486,19 @@ const TABLE = {
     }
     if (S.me.out && prev && !prev.me.out) toast(`You finished ${ordinal(S.me.out)}`, 5000);
     this.render();
+    // Sponsored: the sponsor's card shows on every table when play starts and each time the blinds go up.
+    const spn = S.table.settings.sponsor;
+    if (spn && S.tourney && S.tourney.level) {
+      const seen = store.get('spseen', {});
+      const key = S.tourney.mtt;
+      if (!seen[key] || S.tourney.level > seen[key]) {
+        const first = !seen[key];
+        seen[key] = S.tourney.level;
+        const keys = Object.keys(seen); if (keys.length > 30) delete seen[keys[0]];
+        store.set('spseen', seen);
+        this.sponsorCard(spn, first ? 'Welcome! Today\'s tournament is brought to you by' : `Blinds are up to ${fmt(S.tourney.sb)}/${fmt(S.tourney.bb)} · brought to you by`);
+      }
+    }
     this.syncCams(prev);
     this.checkProofs();
   },
@@ -795,6 +808,17 @@ const TABLE = {
     }
   },
 
+  sponsorCard(sp, lead) {
+    document.querySelector('.spcard')?.remove();
+    const el = document.createElement('div');
+    el.className = 'spcard';
+    el.innerHTML = `${sp.hasLogo ? `<img src="/api/m/${this.S.tourney.mtt}/logo" alt="">` : ''}<div><div class="small">${esc(lead)}</div><div class="spn">${esc(sp.name)}</div>${sp.adText ? `<div class="spad">${esc(sp.adText)}</div>` : ''}</div>
+      ${sp.url ? `<a class="btn small" href="${esc(sp.url)}" target="_blank" rel="noopener">Visit</a>` : ''}<button class="iconbtn" aria-label="Close">${icon('x')}</button>`;
+    el.querySelector('button').onclick = () => el.remove();
+    document.body.appendChild(el);
+    setTimeout(() => { el.classList.add('bye'); setTimeout(() => el.remove(), 400); }, 9000);
+  },
+
   wireView(root) {
     root.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => {
       UI.view = b.dataset.view;
@@ -1052,7 +1076,7 @@ const TABLE = {
     // Not my turn.
     const parts = [];
     if (!seat) {
-      if (S.me.out) parts.push(`<span>You finished <b>${ordinal(S.me.out)}</b>.</span><a class="btn primary" href="/m/${S.tourney.mtt}" data-go>${icon('trophy')} Standings</a>`);
+      if (S.me.out) parts.push(`<span>You finished <b>${ordinal(S.me.out)}</b>.${st().sponsor?.offer ? ` <b>${esc(st().sponsor.name)}</b> has an offer for you.` : ''}</span><a class="btn primary" href="/m/${S.tourney.mtt}" data-go>${icon('trophy')} ${st().sponsor?.offer ? 'See it' : 'Standings'}</a>`);
       else if (mode === 'mtt') parts.push(`<span>You are watching this table.</span>${S.tourney ? `<a class="btn" href="/m/${S.tourney.mtt}" data-go>${icon('trophy')} Tournament</a>` : ''}`);
       else if (mode === 'tourney' && S.table.status !== 'waiting') parts.push('<span>You are watching this tournament.</span>');
       else parts.push(`<span>Tap <b>Sit here</b> on an empty seat to play.</span>`);
@@ -1354,7 +1378,9 @@ const TOURNEY = {
           <label class="field"><span>State you live in</span><select class="input" id="rstate" required><option value="">Choose…</option>${'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ').map((c) => `<option ${sp.excluded.includes(c) ? 'disabled' : ''}>${c}</option>`).join('')}<option value="XX">I live outside the US</option></select></label>
           <label class="check"><input type="checkbox" id="radult" required> I am 18 or older</label>
           <label class="check"><input type="checkbox" id="rrules" required> I agree to the <a href="/rules?m=${T.id}" target="_blank">official rules</a></label>
+          ${sp.optIn ? `<label class="check"><input type="checkbox" id="roptin"> Send me offers from ${esc(sp.name)} (optional)</label>` : ''}
           <button class="btn primary" style="width:100%;margin-top:10px">Enter the tournament</button></form>`;
+      if (me.host && sp.test) main += `<div class="row wrap" style="margin-top:12px"><button class="btn small" data-bots="5">${icon('bot')} Add 5 bots</button><button class="btn small" data-bots="20">Add 20 bots</button></div>`;
       if (me.host) main += `<button class="btn" data-do="start" style="width:100%;margin-top:14px" ${total < 2 ? 'disabled' : ''}>${icon('play')} Start now${sp.startAt ? ' (early)' : ''}</button>`;
     } else if (T.status === 'waiting') {
       main = `<h2>Sign-ups are open</h2><p class="muted" style="margin-top:0"><b>${total}</b> signed up${set.maxPlayers < 90 ? ` of ${set.maxPlayers}` : ''}. When the host starts, everyone is seated at random over ${Math.max(1, Math.ceil(total / set.tableSize))} table${Math.ceil(total / set.tableSize) > 1 ? 's' : ''} of up to ${set.tableSize}.</p>`;
@@ -1382,6 +1408,7 @@ const TOURNEY = {
       if (me.host) main += `<div class="row wrap" style="margin-top:12px">${T.status === 'running' ? `<button class="btn" data-do="pause">${icon('pause')} Pause all tables</button>` : `<button class="btn primary" data-do="start">${icon('play')} Resume</button>`}</div>`;
     }
     if (T.notice && T.status !== 'finished') main += `<div class="small muted" style="margin-top:10px">${esc(T.notice)}</div>`;
+    if (sp && sp.offer && me.registered && (me.place || T.status === 'finished')) main += `<div class="offer">${sp.hasLogo ? `<img src="/api/m/${T.id}/logo" alt="">` : ''}<div><div class="small muted">Thanks for playing, ${esc(me.name)}! A thank-you from ${esc(sp.name)}:</div><b>${esc(sp.offer)}</b>${sp.url ? `<div><a href="${esc(sp.url)}" target="_blank" rel="noopener">${esc(sp.url.replace(/^https:\/\//, ''))}</a></div>` : ''}</div></div>`;
 
     const tables = T.status === 'running' || T.status === 'paused' ? `<div class="card-panel"><h2>${T.tables.length === 1 ? 'Final table' : 'Tables'}</h2>${T.tables.map((t) => `
       <a class="list-item" href="/t/${t.code}" data-link><span><b>Table ${t.no}</b> <span class="small muted">${t.code}</span></span><span class="row">${t.code === me.table ? '<span class="pill green">You</span>' : ''}<span class="pill">${icon('users')} ${t.count}</span></span></a>`).join('')}</div>` : '';
@@ -1408,6 +1435,7 @@ const TOURNEY = {
       <div class="row thead"><button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
         <div style="flex:1;min-width:0"><div class="brand" style="margin:0">${icon('trophy')}${esc(set.name)}</div><div class="small muted">Code <b>${T.id}</b> · ${T.status === 'waiting' ? 'signing up' : T.status === 'finished' ? 'finished' : T.status === 'paused' ? 'paused' : 'playing'}</div></div>
         <button class="iconbtn" id="share" aria-label="Invite">${icon('share')}</button></div>
+      ${sp && sp.test ? '<div class="testbar">TEST RUN: bots allowed, hidden from the public list, prize claims are marked TEST.</div>' : ''}
       ${sp ? `<div class="card-panel sponsorcard">
         <div class="row" style="gap:14px">${sp.hasLogo ? `<img class="splogo-md" src="/api/m/${T.id}/logo" alt="${esc(sp.name)}">` : ''}<div style="min-width:0"><div class="small muted">Sponsored by</div><div class="spname">${sp.url ? `<a href="${esc(sp.url)}" target="_blank" rel="noopener">${esc(sp.name)}</a>` : esc(sp.name)}</div>${sp.about ? `<div class="small muted">${esc(sp.about)}</div>` : ''}</div></div>
         <div class="prizes">${sp.prizes.map((p, i) => `<div class="prize"><span>${ordinal(i + 1)}</span><b>${esc(p)}</b></div>`).join('')}</div>
@@ -1439,7 +1467,7 @@ const TOURNEY = {
       const state = app.querySelector('#rstate').value;
       if (state === 'XX') return toast('Sorry, this tournament is open to US residents only');
       setName(n);
-      this.send({ t: 'register', name: n, state, adult: app.querySelector('#radult').checked, rules: app.querySelector('#rrules').checked });
+      this.send({ t: 'register', name: n, state, adult: app.querySelector('#radult').checked, rules: app.querySelector('#rrules').checked, optIn: !!app.querySelector('#roptin')?.checked });
     };
     const cf = app.querySelector('#claimform');
     if (cf) cf.onsubmit = (e) => {

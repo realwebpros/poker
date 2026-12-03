@@ -114,7 +114,18 @@ $('#out').addEventListener('click', async (e) => {
   if (!box.hidden) { box.hidden = true; return; }
   const d = await (await fetch('/api/admin/tourney/' + b.dataset.detail, { headers: { 'x-admin-key': key } })).json();
   const claims = Object.values(d.claims || {});
-  box.innerHTML = `${claims.length ? `<b>Prize claims</b><table class="t"><tr><th>Place</th><th>Prize</th><th>Winner</th><th>Send to</th></tr>${claims.map((c) => `<tr><td>${c.place}</td><td>${esc(c.prize)}${c.charity ? `<br><span class="small">Charity: <b>${esc(c.charity)}</b></span>` : ''}</td><td>${esc(c.legalName)}<br><span class="small muted">${esc(c.player)} · ${esc(c.email)} · ${esc(c.phone || '')}</span></td><td style="white-space:pre-line">${esc(c.address)}, ${esc(c.state)}</td></tr>`).join('')}</table><br>` : ''}
+  const R = d.report || {};
+  const h = (m) => (m >= 90 ? `${(m / 60).toFixed(1)} hours` : `${m} min`);
+  const optins = d.players.filter((p) => p.optIn && p.email);
+  const csv = 'data:text/csv;charset=utf-8,' + encodeURIComponent('name,email,state\n' + optins.map((p) => [p.name, p.email, p.state].map((x) => `"${String(x || '').replace(/"/g, '""')}"`).join(',')).join('\n'));
+  const report = `<b>Sponsor report</b>${d.sponsor?.test ? ' <span class="small muted">(test run: bots included in the play time)</span>' : ''}
+    <div class="stats" style="grid-template-columns:repeat(4,1fr);margin:8px 0 12px">
+      <div class="stat"><span>People played</span><b>${R.players ?? 0}</b>${R.bots ? `<div class="small muted">+ ${R.bots} bots</div>` : ''}</div>
+      <div class="stat"><span>Time in front of the logo</span><b>${h(R.playerMinutes || 0)}</b><div class="small muted">over ${h(R.minutes || 0)}</div></div>
+      <div class="stat"><span>Sponsor messages shown</span><b>${(R.messageViews || 0).toLocaleString()}</b></div>
+      <div class="stat"><span>Asked for offers</span><b>${R.optIns || 0}</b>${optins.length ? `<div class="small"><a href="${csv}" download="${d.id}-optins.csv">Download list</a></div>` : ''}</div>
+    </div>`;
+  box.innerHTML = report + `${claims.length ? `<b>Prize claims</b><table class="t"><tr><th>Place</th><th>Prize</th><th>Winner</th><th>Send to</th></tr>${claims.map((c) => `<tr><td>${c.place}</td><td>${esc(c.prize)}${c.charity ? `<br><span class="small">Charity: <b>${esc(c.charity)}</b></span>` : ''}</td><td>${esc(c.legalName)}<br><span class="small muted">${esc(c.player)} · ${esc(c.email)} · ${esc(c.phone || '')}</span></td><td style="white-space:pre-line">${esc(c.address)}, ${esc(c.state)}</td></tr>`).join('')}</table><br>` : ''}
     <b>Entries (${d.players.length})</b><table class="t"><tr><th>Place</th><th>Name</th><th>Email</th><th>State</th></tr>${d.players.sort((a, b) => (a.place || 999) - (b.place || 999)).map((p) => `<tr><td>${p.place || ''}</td><td>${esc(p.name)}</td><td>${esc(p.email || '')}</td><td>${esc(p.state || '')}</td></tr>`).join('')}</table>`;
   box.hidden = false;
 });
@@ -140,7 +151,11 @@ $('#out').addEventListener('click', (e) => {
     <label class="field"><span>Max players</span><input class="input" type="number" name="max" min="2" max="90" value="90"></label>
     <label class="field"><span>Blinds go up every (minutes)</span><input class="input" type="number" name="lvl" min="2" max="60" value="8"></label>
     <label class="field full"><span>Not open to residents of (state codes, e.g. NY FL RI)</span><input class="input" name="excl" placeholder="leave empty for all states + DC"></label>
+    <label class="field full"><span>Sponsor message on every table when the blinds go up (optional)</span><input class="input" name="adText" maxlength="140" placeholder="e.g. Half-price wings until 9pm, every Thursday"></label>
+    <label class="field full"><span>Thank-you offer every player sees when they go out (optional)</span><input class="input" name="offer" maxlength="240" placeholder="e.g. Show this screen at Joe's Pub for a free appetizer, until Dec 31"></label>
+    <label class="check full"><input type="checkbox" name="optIn"> Let players tick "send me offers from this sponsor" (you can hand the sponsor that list)</label>
     <label class="check full"><input type="checkbox" name="charity"> Charity tournament: prizes go to a charity each winner picks</label>
+    <label class="check full"><input type="checkbox" name="test"> <b>Test run:</b> bots allowed, hidden from the public list, claims marked TEST</label>
     <div class="warnbox full" id="spwarn">Rules of thumb: total prizes over $5,000 need registration and a bond in New York and Florida, and Rhode Island has rules from $500; leave those states out unless that's been done. Have a lawyer read the official rules page once before the first real prize.</div>
     <button class="btn primary full" style="margin-top:8px">Create it</button></form>`;
   const f = w.querySelector('form');
@@ -162,7 +177,7 @@ $('#out').addEventListener('click', (e) => {
       pid: sget('pid'), token: sget('token'), logo,
       settings: { name: fd.get('name'), maxPlayers: Number(fd.get('max')) || 90, levelMinutes: Number(fd.get('lvl')) || 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'hand', public: true },
       sponsor: { name: fd.get('sname'), url: fd.get('url'), about: fd.get('about'), prizes: [fd.get('p1'), fd.get('p2'), fd.get('p3')], value: Number(fd.get('value')),
-        charity: !!fd.get('charity'), startAt: new Date(fd.get('start')).getTime(), excluded: String(fd.get('excl') || '').toUpperCase().split(/[^A-Z]+/).filter((x) => STATES.includes(x)) },
+        charity: !!fd.get('charity'), adText: fd.get('adText'), offer: fd.get('offer'), optIn: !!fd.get('optIn'), test: !!fd.get('test'), startAt: new Date(fd.get('start')).getTime(), excluded: String(fd.get('excl') || '').toUpperCase().split(/[^A-Z]+/).filter((x) => STATES.includes(x)) },
     };
     const r = await fetch('/api/admin/sponsored', { method: 'POST', headers: { 'x-admin-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));

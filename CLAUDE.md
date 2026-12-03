@@ -32,6 +32,9 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
 - Seated view (`UI.view='across'`): same `renderStage()`, CSS only: `.stage.across .felt` tips back with rotateX +
   preserve-3d, seats counter-rotate to stand up on the rim. Shots: `tools/shoot-seated.mjs` (VIEW=table to compare).
 - Bots never deal by themselves at cash tables (`humanPlaying()`): a bot-only table once ran 93 hands unattended.
+- Sign-in is REQUIRED (12-03): `route()` shows `renderGate()` until signed in; server checks `whois()` on table/tourney
+  create, table `sit` (attachment `member`, set at WS connect) and tourney `register`. DEV=1 servers let guests play
+  (bot tests). Service worker is network-first (`sd-v2`): cache-first kept a phone on an old version.
 - Members (`src/members.js`, one `Members` DO): sign in with a 6-digit code emailed via SES (`src/mail.js`, hand-signed
   SigV4; secrets `SES_KEY`/`SES_SECRET`, var `MAIL_FROM`). Codes are TYPED (not links) so it works inside an installed
   iPhone app. A member IS a device identity: the first device's pid+token becomes the member's; other devices adopt it.

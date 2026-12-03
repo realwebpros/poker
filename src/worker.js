@@ -1,7 +1,7 @@
 // Square Deal: routes requests to tables (Durable Objects), the public lobby, and the app files.
 import { DurableObject } from 'cloudflare:workers';
 import { Table } from './table.js';
-import { Members } from './members.js';
+import { Members, whois } from './members.js';
 import { Tourney } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
 
@@ -28,6 +28,7 @@ export default {
       const pid = String(body.pid || '');
       const token = String(body.token || '');
       if (!/^[a-z0-9]{8,40}$/.test(pid) || token.length < 20) return json({ error: 'bad identity' }, 400);
+      if (!env.DEV && !(await whois(env, pid, token))) return json({ error: 'Sign in to make a table. It is free: just your email.' }, 403);
       const tokenHash = await sha256Hex(token);
       for (let tries = 0; tries < 5; tries++) {
         const code = newCode();
@@ -63,6 +64,7 @@ export default {
       const pid = String(body.pid || '');
       const token = String(body.token || '');
       if (!/^[a-z0-9]{8,40}$/.test(pid) || token.length < 20) return json({ error: 'bad identity' }, 400);
+      if (!env.DEV && !(await whois(env, pid, token))) return json({ error: 'Sign in to make a tournament. It is free: just your email.' }, 403);
       const tokenHash = await sha256Hex(token);
       for (let tries = 0; tries < 5; tries++) {
         const code = newCode();

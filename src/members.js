@@ -20,6 +20,13 @@ const same = (a, b) => {
   return d === 0;
 };
 
+// Who is this device? The member, or null. (Local dev servers with DEV=1 let guests play, for the bot tests.)
+export async function whois(env, pid, token) {
+  if (!env.MEMBERS) return null;
+  const r = await env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/whois', { method: 'POST', body: JSON.stringify({ pid, token }) });
+  return (await r.json()).member;
+}
+
 export class Members extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.env = env; }
 

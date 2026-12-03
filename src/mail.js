@@ -33,5 +33,5 @@ export async function sendMail(env, { to, subject, text, html, replyTo }) {
       authorization: `AWS4-HMAC-SHA256 Credential=${env.SES_KEY}/${scope}, SignedHeaders=${signed}, Signature=${sig}` },
   });
   if (!r.ok) throw new Error('SES ' + r.status + ' ' + (await r.text()).slice(0, 200));
-  console.log('[ses] sent', subject, 'to', to.replace(/^(.).*@/, '$1…@'));
+  console.log('[ses] sent', subject.replace(/\d{6}/g, '######'), 'to', to.replace(/^(.).*@/, '$1…@'));
 }

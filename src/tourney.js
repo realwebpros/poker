@@ -4,6 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { cleanSettings, cleanText, levelInfo, randomBotName } from './table.js';
 import { sha256Hex, randomHex } from '../public/js/shuffle.js';
+import { whois } from './members.js';
 
 const DELETE_AFTER_MS = 45 * 24 * 3600 * 1000;
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -120,11 +121,7 @@ export class Tourney extends DurableObject {
     const known = this.M.auth[pid];
     if (known && known !== hash) return new Response('identity mismatch', { status: 403 });
     if (!known) this.M.auth[pid] = hash;
-    let member = null;
-    if (this.M.settings.sponsor && this.env.MEMBERS) {
-      const r = await this.env.MEMBERS.get(this.env.MEMBERS.idFromName('members')).fetch('https://members/whois', { method: 'POST', body: JSON.stringify({ pid, token }) });
-      member = (await r.json()).member;
-    }
+    const member = await whois(this.env, pid, token).catch(() => null);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [pid]);
     pair[1].serializeAttachment({ pid, email: member?.email || null });
@@ -150,6 +147,7 @@ export class Tourney extends DurableObject {
         if (M.status !== 'waiting') return err('This tournament has started.');
         const name = cleanText(msg.name, 20);
         if (!name) return err('Pick a name first');
+        if (!email && !(this.env.DEV && !sp)) return err('Sign in to play. It is free: just your email.');
         let extra = {};
         if (sp) {
           if (!email) return err('Sign in with your email to enter this tournament');

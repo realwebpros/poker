@@ -97,10 +97,10 @@ function signInSheet(after, why = '') {
   });
 }
 function signOut() {
-  if (!confirm('Sign out on this device? Your tables stay, but this device plays as a guest until you sign in again.')) return;
+  if (!confirm('Sign out on this device? You can sign back in any time with your email.')) return;
   ME.pid = randomHex(10); ME.token = randomHex(24);
   store.set('pid', ME.pid); store.set('token', ME.token); store.set('member', null);
-  renderHome();
+  route();
 }
 const getName = () => store.get('name', '');
 const setName = (n) => {
@@ -153,10 +153,29 @@ async function shareLink(code, name, kind = 't') {
 }
 
 // ---------- router ----------
+// Everyone signs in (free, email code) before playing or watching.
+function renderGate() {
+  document.title = 'Square Deal';
+  app.innerHTML = `<div class="home gate">
+    <div class="brand"><span class="mark">♠</span>Square Deal</div>
+    <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
+    <div class="card-panel">
+      <h2>Sign in or join</h2>
+      <p class="muted" style="margin-top:0">It's free, and there's no password: type your email and we send you a 6-digit code. ${/^\/[tm]\//.test(location.pathname) ? 'Then you go straight to the game you were invited to.' : ''}</p>
+      <button class="btn primary" id="gate" style="width:100%">${icon('user')} Continue with email</button>
+    </div>
+    <p class="foot"><a href="/fair">How the shuffle is kept honest</a> · <a href="/terms">Terms</a> · Play chips only, no real money.</p>
+  </div>`;
+  const open = () => signInSheet(route);
+  app.querySelector('#gate').onclick = open;
+  open();
+}
+
 function route() {
   closeSheet();
   if (TABLE.ws || TABLE.code) TABLE.leave();
   if (TOURNEY.code) TOURNEY.leave();
+  if (!member()) return renderGate();
   const m = location.pathname.match(/^\/([tm])\/([A-Za-z0-9]{6})\/?$/);
   if (m && m[1] === 't') TABLE.open(m[2].toUpperCase());
   else if (m) TOURNEY.open(m[2].toUpperCase());
@@ -178,7 +197,7 @@ function renderHome() {
   <div class="home">
     <div class="brand"><span class="mark">♠</span>Square Deal</div>
     <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
-    <div class="acct" id="acct">${member() ? `${icon('user')}<span>Signed in as <b>${esc(member().email)}</b></span><button class="linkbtn" id="signout">Sign out</button>` : `<span>Free member account: enter sponsored tournaments with real prizes.</span><button class="btn small" id="signin">Sign in or join</button>`}</div>
+    <div class="acct" id="acct">${icon('user')}<span>Signed in as <b>${esc(member()?.email || '')}</b></span><button class="linkbtn" id="signout">Sign out</button></div>
     <div id="sponsored"></div>
 
     <div class="card-panel">
@@ -218,7 +237,7 @@ function renderHome() {
     const so = app.querySelector('#signout'); if (so) so.onclick = signOut;
   };
   wireAcct();
-  if (member()) refreshMember().then((m) => { if (!m && app.querySelector('#acct')) renderHome(); });
+  refreshMember().then((m) => { if (!m) route(); });
   const nameEl = app.querySelector('#name');
   nameEl.addEventListener('change', () => setName(nameEl.value));
   app.querySelector('#new').onclick = () => { setName(nameEl.value); newTableSheet(); };
@@ -389,7 +408,7 @@ const TABLE = {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'state') this.onState(m);
       else if (m.t === 'closed') { this.closing = true; toast(m.text); go('/'); }
-      else if (m.t === 'error') toast(m.text);
+      else if (m.t === 'error') { toast(m.text); if (/^Sign in to/.test(m.text)) refreshMember().then((x) => { if (!x) route(); }); }
     };
     ws.onclose = () => {
       if (this.closing || this.ws !== ws) return;
@@ -1252,7 +1271,7 @@ const TOURNEY = {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'state') this.onState(m);
       else if (m.t === 'closed') { this.closing = true; toast(m.text); go('/'); }
-      else if (m.t === 'error') toast(m.text);
+      else if (m.t === 'error') { toast(m.text); if (/^Sign in to/.test(m.text)) refreshMember().then((x) => { if (!x) route(); }); }
     };
     ws.onclose = () => {
       if (this.closing || this.ws !== ws) return;

@@ -1,6 +1,7 @@
 // One poker table = one Durable Object. It holds the whole game, talks to every player over a
 // WebSocket, deals each hand with the provably fair shuffle, and keeps every hand's proof.
 import { DurableObject } from 'cloudflare:workers';
+import { whois } from './members.js';
 import { nextDeal, startHand, act, legal, timeoutAction, pot } from '../public/js/engine.js';
 import { botMove } from '../public/js/bot.js';
 import { DRAND, roundAt, roundTime, randomHex, sha256Hex, hexToBytes, shuffleDeck } from '../public/js/shuffle.js';
@@ -160,7 +161,8 @@ export class Table extends DurableObject {
     if (!known) { this.T.auth[pid] = hash; }
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [pid]);
-    pair[1].serializeAttachment({ pid });
+    const member = await whois(this.env, pid, token).catch(() => null);
+    pair[1].serializeAttachment({ pid, member: !!member || !!this.env.DEV });
     this.touch();
     await this.save();
     return new Response(null, { status: 101, webSocket: pair[0] });
@@ -169,7 +171,7 @@ export class Table extends DurableObject {
   // ---------- WebSocket messages ----------
   async webSocketMessage(ws, raw) {
     if (!this.T) return;
-    const { pid } = ws.deserializeAttachment() || {};
+    const { pid, member } = ws.deserializeAttachment() || {};
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     const err = (text) => ws.send(JSON.stringify({ t: 'error', text }));
@@ -193,6 +195,7 @@ export class Table extends DurableObject {
       }
 
       case 'sit': {
+        if (!member) return err('Sign in to play. It is free: just your email.');
         const name = cleanText(msg.name, 20);
         if (!name) return err('Pick a name first');
         if (seat) return err('You already have a seat');

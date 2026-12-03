@@ -21,3 +21,6 @@
 - [x] Team nights / customer events (12-03): sponsored tournament with **Private** (unlisted) + **Only for emails ending in** a company domain.
 - [ ] Ideas from Scott: employers sponsor a prize for teams after work; vendors host customer poker nights as a sales tool.
       Pricing for companies to be decided (per event). Employer prizes to employees are usually taxable pay: the company's HR handles it.
+
+## Ideas (Scott, 12-03)
+- Same concept beyond Hold'em: other card/table games on the same rails (members, sponsors, TV, cams, fair shuffle). Not started.

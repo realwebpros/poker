@@ -11,3 +11,10 @@
 - [ ] Lawyer reads one generated `/rules?m=CODE` page before the first real prize.
 - [ ] Sponsor billing is offline for now (invoice); Stripe later if it sells.
 - [ ] Lobby `r:ip:*` rate rows are never pruned (tiny); prune if the Lobby grows.
+
+## Next up (Scott, 2026-12-03)
+- [ ] **Bar TV view**: a big-screen page for a venue's TV (e.g. /tv/CODE): sponsor logo, live standings, the final table
+      big, blind clock, "join from your phone" QR. Ties to Simpleshow (which already runs TVs in businesses).
+- [ ] **Paid private tables**: the host pays a small fee to create a private table and invites family/crew; players free.
+      Fee is for the software, never tied to chips or prizes (keeps it clear of gambling). Needs Stripe + a price decision.
+- [ ] Sponsor ads beyond the card: optional short sponsor video at level breaks (a later step).

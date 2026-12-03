@@ -29,6 +29,8 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
 - Story view (`UI.view`, saved in localStorage `sd.view`): `renderStory()` = small map (dots, gold = whose turn,
   board + pot) + chat-like feed built from the hand's full public `log` (+ last few hands kept client-side in
   `UI.hist`) + "mine" strip. Cam faces anchor to `[data-anchor]` in either view. Shots: `tools/shoot-story.mjs`.
+- Seated view (`UI.view='across'`): same `renderStage()`, CSS only: `.stage.across .felt` tips back with rotateX +
+  preserve-3d, seats counter-rotate to stand up on the rim. Shots: `tools/shoot-seated.mjs` (VIEW=table to compare).
 - Bots never deal by themselves at cash tables (`humanPlaying()`): a bot-only table once ran 93 hands unattended.
 - Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/squaredeal-admin.txt`
   (never in the repo). Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.

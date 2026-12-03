@@ -14,7 +14,7 @@ async function player(name) {
   page.on('pageerror', (e) => logs.push(`${name} PAGEERROR ${e.message}`));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await page.goto(BASE + '/', { waitUntil: 'load' });
-  await page.evaluate((n) => localStorage.setItem('sd.name', JSON.stringify(n)), name);
+  await page.evaluate((n, v) => { localStorage.setItem('sd.name', JSON.stringify(n)); if (v) localStorage.setItem('sd.view', JSON.stringify(v)); }, name, process.env.VIEW || '');
   await page.reload({ waitUntil: 'load' });
   return page;
 }
@@ -24,7 +24,7 @@ const act = (p) => p.evaluate(() => document.querySelector('.actions [data-a="ch
 const a = await player('Scott');
 await a.waitForSelector('#practice');
 await a.click('#practice');
-await a.waitForSelector('#stage .seat');
+await a.waitForSelector('#stage [data-seat]');
 const code = await a.evaluate(() => location.pathname.slice(3));
 const b = await player('Ana');
 await b.goto(`${BASE}/t/${code}`, { waitUntil: 'load' });
@@ -40,7 +40,7 @@ for (let k = 0; k < 60 && !(results.turnShown && results.offHidden); k++) {
   if (await myTurn(a)) {
     await sleep(1800);
     const t = await remoteTiles(b);
-    if (t.length && t[0].w > 0 && t[0].spot) { results.turnShown = true; await b.screenshot({ path: OUT + 'c4-spot-b-sees-a.png' }); }
+    if (t.length && t[0].w > 0 && t[0].spot) { results.turnShown = true; await b.screenshot({ path: OUT + `c4-spot-b-sees-a${process.env.VIEW ? '-' + process.env.VIEW : ''}.png` }); }
     await act(a);
   } else if (!(await myTurn(b))) {
     const t = await remoteTiles(b);

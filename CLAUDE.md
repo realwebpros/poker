@@ -26,6 +26,9 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
   `MEM=1500M chromium-run node tools/shoot-cams.mjs` (two browsers, fake cameras, live site).
   Spotlight (default): video is sent only on your turn or while holding Talk (T key) via replaceTrack;
   the mic stays connected but `enabled=false` (an unsent track can't be pulled). Missing pulls retry 8x.
+- Story view (`UI.view`, saved in localStorage `sd.view`): `renderStory()` = small map (dots, gold = whose turn,
+  board + pot) + chat-like feed built from the hand's full public `log` (+ last few hands kept client-side in
+  `UI.hist`) + "mine" strip. Cam faces anchor to `[data-anchor]` in either view. Shots: `tools/shoot-story.mjs`.
 - Bots never deal by themselves at cash tables (`humanPlaying()`): a bot-only table once ran 93 hands unattended.
 - Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/squaredeal-admin.txt`
   (never in the repo). Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.

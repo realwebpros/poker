@@ -685,7 +685,7 @@ export class Table extends DurableObject {
         no: h.no, button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, street: h.street, board: h.board,
         pot: pot(h), currentBet: h.currentBet, toAct: h.toAct, deadline: T.deadline, players,
         result: h.result && { pots: h.result.pots, won: h.result.won, hands: h.result.hands, byFold: h.result.byFold },
-        last: h.log.slice(-12), logLen: h.log.length, dealOrder: h.dealOrder, blinds: h.blinds, names: h.names,
+        last: h.log.slice(-12), log: h.log.filter((l) => l.type !== 'result'), logLen: h.log.length, dealOrder: h.dealOrder, blinds: h.blinds, names: h.names,
         commit: h.proof.commit, drandRound: h.proof.drandRound, drandOk: !!h.proof.drand,
         mySeedIn: !!h.proof.clientSeeds[pid],
       };

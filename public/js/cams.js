@@ -233,7 +233,8 @@ export const CAMS = {
     const keep = new Set();
     for (const c of list) {
       const stream = c.me ? (this.videoLive ? this.local : null) : (c.show ? this.streams.get(c.session) : null);
-      const plate = document.querySelector(`#stage .seat[data-seat="${c.seat}"] .plate`);
+      const plate = document.querySelector(`#stage [data-seat="${c.seat}"] [data-anchor]`);
+      const small = !!document.querySelector('#stage.story');
       if (!stream || !plate) continue;
       const key = c.me ? 'me' : c.session;
       keep.add(key);
@@ -252,9 +253,11 @@ export const CAMS = {
       tile.classList.toggle('talk', !!talking);
       tile.classList.toggle('spot', !!c.spot);
       const r = plate.getBoundingClientRect();
-      const size = Math.round(Math.max(44, Math.min(72, innerWidth / 9)) * (c.spot || talking ? 1.6 : 1));
-      let left = r.left - size + 12;
+      // On the Story view's small map a face is a little bubble beside the dot; on your turn it grows.
+      const size = small ? (c.spot || talking ? 64 : 34) : Math.round(Math.max(44, Math.min(72, innerWidth / 9)) * (c.spot || talking ? 1.6 : 1));
+      let left = small ? r.right - 6 : r.left - size + 12;
       if (left < 4) left = r.right - 12;
+      if (left + size > innerWidth - 4) left = r.left - size + 6;
       tile.style.cssText = `width:${size}px;height:${size}px;left:${left}px;top:${r.top + r.height / 2 - size / 2}px`;
     }
     layer.querySelectorAll('.camtile').forEach((t) => { if (!keep.has(t.dataset.key)) t.remove(); });

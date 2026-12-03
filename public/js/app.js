@@ -246,7 +246,7 @@ function newTableSheet() {
 // ======================================================================
 // TABLE
 // ======================================================================
-const UI = { raiseOpen: false, raiseTo: 0, pre: null, sheet: null, chatSeen: 0, seen: new Set(), lastTurnKey: '', popped: new Set() };
+const UI = { view: store.get('view', 'table'), hist: [], raiseOpen: false, raiseTo: 0, pre: null, sheet: null, chatSeen: 0, seen: new Set(), lastTurnKey: '', popped: new Set() };
 const FAIR = { checks: new Map(), checkedUpTo: 0, busy: false };
 
 const TABLE = {
@@ -319,7 +319,14 @@ const TABLE = {
     this.S = S;
     this.offset = S.now - Date.now();
     // New hand: forget per-hand UI choices.
-    if (!prev || prev.hand?.no !== S.hand?.no) { UI.raiseOpen = false; UI.pre = null; }
+    if (!prev || prev.hand?.no !== S.hand?.no) {
+      UI.raiseOpen = false; UI.pre = null;
+      // Keep the hand that just ended, so the story can be scrolled back.
+      if (prev && prev.hand && prev.hand.log && !UI.hist.some((x) => x.no === prev.hand.no)) {
+        UI.hist.push({ ...prev.hand, mySeat: prev.me.seat });
+        if (UI.hist.length > 6) UI.hist.shift();
+      }
+    }
     // Mix my own random number into the next shuffle.
     if (S.pending && S.me.seat >= 0) {
       const key = `${S.table.id}:${S.pending.no}`;
@@ -534,6 +541,8 @@ const TABLE = {
   renderStage() {
     const S = this.S;
     const stage = app.querySelector('#stage');
+    stage.classList.toggle('story', UI.view === 'story');
+    if (UI.view === 'story') return this.renderStory();
     const n = S.table.seats.length;
     const mySeat = S.me.seat;
     const base = mySeat >= 0 ? mySeat : 0;
@@ -551,7 +560,7 @@ const TABLE = {
     if (h && h.result && !h.result.byFold) for (const s of winners) for (const c of h.result.hands[s]?.cards || []) winCards.add(c);
     const fresh = (key) => { if (UI.seen.has(key)) return ''; UI.seen.add(key); return 'fresh'; };
 
-    let html = '<div class="felt">';
+    let html = `<button class="viewchip" data-view="story">${icon('list')} Story view</button><div class="felt">`;
     html += '<div class="watermark">SQUARE DEAL</div>';
     // center: board, pot, result or waiting text
     html += '<div class="center">';
@@ -615,7 +624,7 @@ const TABLE = {
       }
       html += `<div class="${cls.join(' ')}" style="left:${p.x}%;top:${p.y}%" data-seat="${i}">
         <div class="cards">${cards}</div>
-        <div class="plate"><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}${s.bot ? ' <span class="bottag">bot</span>' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline">${tagline}</div>` : ''}${timer}</div>
+        <div class="plate" data-anchor><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}${s.bot ? ' <span class="bottag">bot</span>' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline">${tagline}</div>` : ''}${timer}</div>
         ${extra.join('')}${s.me && hp && hp.hole && live && !hp.folded ? `<div class="myhand">${esc(myHandName(hp.hole, h.board))}</div>` : ''}</div>`;
       if (hp && live && hp.committed > 0) {
         const b = pos(i, 31, 30);
@@ -638,6 +647,7 @@ const TABLE = {
       requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = `transform ${left}ms linear`; el.style.transform = 'scaleX(0)'; }));
     });
     stage.querySelectorAll('[data-sit]').forEach((b) => (b.onclick = () => this.sit(Number(b.dataset.sit))));
+    this.wireView(stage);
     this.actionFx(h);
     // chat bubbles over seats
     const recentChat = S.chat.filter((m) => Date.now() + this.offset - m.at < 5000 && !UI.popped.has(m.at + m.pid));
@@ -653,6 +663,140 @@ const TABLE = {
       stage.querySelector('.felt').appendChild(b);
       setTimeout(() => b.remove(), 4500);
     }
+  },
+
+  wireView(root) {
+    root.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => {
+      UI.view = b.dataset.view;
+      store.set('view', UI.view);
+      UI.storyStick = true;
+      this.renderStage();
+      this.syncCams();
+    }));
+  },
+
+  // ---------- Story view: the hand as a conversation, with a small map of the table on top ----------
+  renderStory() {
+    const S = this.S;
+    const stage = app.querySelector('#stage');
+    const h = S.hand;
+    const live = h && h.street !== 'done';
+    let feed = stage.querySelector('.feed');
+    const stick = !feed || UI.storyStick || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+    const keepTop = feed ? feed.scrollTop : 0;
+
+    // the map: the classic table, small, with whose turn it is
+    const n = S.table.seats.length;
+    const base = S.me.seat >= 0 ? S.me.seat : 0;
+    const pos = (seat) => {
+      const a = Math.PI / 2 + ((seat - base + n) % n) * (2 * Math.PI / n);
+      return { x: 50 + 44 * Math.cos(a), y: 50 + 35 * Math.sin(a) };
+    };
+    let map = `<div class="map"><div class="mapfelt">`;
+    map += `<div class="mapmid">${h ? `<div class="mboard">${[0, 1, 2, 3, 4].map((i) => (h.board[i] == null ? '<span class="c slot"></span>' : cardHTML(h.board[i]))).join('')}</div><div class="mpot">${live ? `Pot ${fmt(h.pot)}` : h.result ? 'Hand over' : ''}</div>` : ''}</div>`;
+    S.table.seats.forEach((x, i) => {
+      const p = pos(i);
+      if (!x) {
+        const canSit = S.me.seat < 0 && st().mode !== 'mtt' && !(st().mode === 'tourney' && S.table.status !== 'waiting');
+        map += canSit ? `<button class="mempty sit" style="left:${p.x}%;top:${p.y}%" data-sit="${i}" aria-label="Sit here">+</button>` : `<div class="mempty" style="left:${p.x}%;top:${p.y}%"></div>`;
+        return;
+      }
+      const hp = h && h.players[i];
+      const cls = ['mseat'];
+      if (live && h.toAct === i) cls.push('turn');
+      if (hp && hp.folded) cls.push('folded');
+      if (x.me) cls.push('me');
+      if (!hp && h) cls.push('out');
+      if (h && !live && h.result && h.result.won[i]) cls.push('winner');
+      map += `<div class="${cls.join(' ')}" style="left:${p.x}%;top:${p.y}%" data-seat="${i}"><div class="mdot" data-anchor style="--c:${seatColor(i)}">${esc(initials(x.name))}</div><div class="mst">${fmt(x.stack)}</div>${h && h.button === i ? '<span class="md">D</span>' : ''}</div>`;
+    });
+    map += `</div><button class="viewchip" data-view="table">${icon('users')} Table view</button></div>`;
+
+    // the feed: earlier hands, then this one
+    let items = '';
+    for (const old of UI.hist.filter((x) => !h || x.no !== h.no).slice(-4)) items += this.storyHand(old, old.mySeat, false);
+    if (h) items += this.storyHand(h, S.me.seat, true);
+    else items += `<div class="sys">${this.waitingText() || 'Waiting for the first hand…'}</div>`;
+    if (h && !live) {
+      const w = this.waitingText();
+      if (w) items += `<div class="sys" id="nexthand">${w}</div>`;
+    }
+
+    // my corner: my cards, what I have, and the price
+    let mine = '';
+    const me = S.me.seat >= 0 ? S.table.seats[S.me.seat] : null;
+    if (me) {
+      const hp = h && h.players[S.me.seat];
+      const L = S.legal;
+      const cards = hp && hp.hole ? hp.hole.map((c) => cardHTML(c)).join('') : '<span class="muted small">No cards this hand</span>';
+      const what = hp && hp.hole && !hp.folded ? myHandName(hp.hole, h.board) : hp && hp.folded ? 'You folded' : '';
+      const price = live && L ? (L.toCall ? `To call <b>${fmt(L.toCall)}</b>` : 'You can check') + ` · pot <b>${fmt(L.pot)}</b>` : live && hp && !hp.folded ? `Pot <b>${fmt(h.pot)}</b>` : '';
+      mine = `<div class="mine"><div class="mcards">${cards}</div><div class="minfo"><b>${esc(what)}</b><span>${price || `Stack ${fmt(me.stack)}`}</span></div><div class="mstack">${fmt(me.stack)}<small>chips</small></div></div>`;
+    }
+    stage.innerHTML = `${map}<div class="feed">${items}</div>${mine}`;
+    feed = stage.querySelector('.feed');
+    if (stick) feed.scrollTop = feed.scrollHeight; else feed.scrollTop = keepTop;
+    UI.storyStick = false;
+    feed.querySelectorAll('.timer i').forEach((el) => {
+      const left = Number(el.dataset.left);
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = `transform ${left}ms linear`; el.style.transform = 'scaleX(0)'; }));
+    });
+    this.wireView(stage);
+    stage.querySelectorAll('[data-sit]').forEach((b) => (b.onclick = () => this.sit(Number(b.dataset.sit))));
+    UI.logSeen = h ? { no: h.no, len: h.logLen } : null; // the feed already shows every move
+  },
+
+  // One hand as lines of a conversation.
+  storyHand(h, mySeat, current) {
+    const name = (s) => esc(h.names[s]?.name || 'Seat ' + (Number(s) + 1));
+    const av = (s) => `<span class="av" style="--c:${seatColor(Number(s))}">${esc(initials(h.names[s]?.name || '?'))}</span>`;
+    let out = `<div class="hhead"><span>Hand ${h.no}</span><span>${name(h.button)} deals · blinds ${fmt(h.blinds?.sb)}/${fmt(h.blinds?.bb)}</span></div>`;
+    const committed = {};
+    let pot = 0, shownMine = false;
+    const myHole = h.players[mySeat]?.hole;
+    for (const l of h.log || []) {
+      if (l.type === 'sb' || l.type === 'bb') {
+        committed[l.seat] = l.amount;
+        out += `<div class="sys">${name(l.seat)} posts the ${l.type === 'sb' ? 'small' : 'big'} blind, ${fmt(l.amount)}</div>`;
+        continue;
+      }
+      if (!shownMine && myHole) {
+        shownMine = true;
+        out += `<div class="line me"><div class="bubble cards-b"><span class="lbl">Your cards</span>${myHole.map((c) => cardHTML(c)).join('')}</div></div>`;
+      }
+      if (l.type === 'deal') {
+        pot += Object.values(committed).reduce((a, b) => a + b, 0);
+        for (const k in committed) delete committed[k];
+        const street = l.street === 'flop' ? 'The flop' : l.street === 'turn' ? 'The turn' : 'The river';
+        const fresh = l.street === 'flop' ? l.board : l.board.slice(-1);
+        out += `<div class="street"><span class="sname">${street}</span><span class="sboard">${l.board.map((c) => cardHTML(c, fresh.includes(c) ? '' : 'old')).join('')}</span><span class="spot">pot ${fmt(pot)}</span></div>`;
+        continue;
+      }
+      if (l.type === 'call') committed[l.seat] = (committed[l.seat] || 0) + l.amount;
+      if (l.type === 'bet' || l.type === 'raise') committed[l.seat] = l.to;
+      const kind = l.type === 'fold' ? 'fold' : l.type === 'bet' || l.type === 'raise' ? 'raise' : 'call';
+      const mine = Number(l.seat) === mySeat;
+      out += `<div class="line ${mine ? 'me' : ''}">${mine ? '' : av(l.seat)}<div class="bubble ${kind}">${mine ? '' : `<span class="who">${name(l.seat)}</span>`}${actionWords(l)}</div></div>`;
+    }
+    if (!shownMine && myHole) out += `<div class="line me"><div class="bubble cards-b"><span class="lbl">Your cards</span>${myHole.map((c) => cardHTML(c)).join('')}</div></div>`;
+    if (h.result) {
+      if (!h.result.byFold) {
+        for (const s of Object.keys(h.result.hands || {})) {
+          const hole = h.players[s]?.hole;
+          if (!hole) continue;
+          out += `<div class="line show">${av(s)}<div class="bubble"><span class="who">${name(s)} shows</span>${hole.map((c) => cardHTML(c)).join('')}<span class="hn">${esc(h.result.hands[s].name)}</span></div></div>`;
+        }
+      }
+      out += `<div class="won">${icon('trophy')} ${this.resultText(h)}</div>`;
+    } else if (current && h.street !== 'done' && h.toAct != null) {
+      const S = this.S;
+      const mineTurn = h.toAct === mySeat;
+      const left = h.deadline ? Math.max(0, h.deadline - (Date.now() + this.offset)) : 0;
+      const total = st().turnSeconds * 1000;
+      out += `<div class="line thinking ${mineTurn ? 'me' : ''}">${mineTurn ? '' : av(h.toAct)}<div class="bubble">${mineTurn ? '<b>Your turn</b>' : `<span class="who">${name(h.toAct)}</span>is thinking<span class="dots"><i></i><i></i><i></i></span>`}<div class="timer ${left < 6000 ? 'low' : ''}"><i data-left="${left}" style="transform:scaleX(${Math.min(1, left / total)})"></i></div></div></div>`;
+      void S;
+    }
+    return `<div class="hand ${current ? 'cur' : 'old'}">${out}</div>`;
   },
 
   // Plain words for the last few moves of this betting round, in order.
@@ -1140,6 +1284,9 @@ function actionWords(l) {
   if (l.type === 'raise') return l.allIn ? `All in ${fmt(l.to)}` : `Raises to ${fmt(l.to)}`;
   return '';
 }
+const SEAT_COLORS = ['#1a8c5a', '#c97a00', '#2a6fdb', '#b5446e', '#7a5ad8', '#0f8b8d', '#d1495b', '#5c7a29', '#8d6e63'];
+const seatColor = (i) => SEAT_COLORS[i % SEAT_COLORS.length];
+const initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 const RANK_WORD = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
 const RANK_WORDS = ['Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Sevens', 'Eights', 'Nines', 'Tens', 'Jacks', 'Queens', 'Kings', 'Aces'];
 // What I'm holding, in words: "Pocket Kings", "Ace King suited", or the best hand with the board.

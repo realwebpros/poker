@@ -58,9 +58,24 @@ async function refreshMember() {
     return m;
   } catch { return member(); }
 }
+// "Continue with Google": Google's own button (Google Identity Services), shown only when the server has a client id.
+// Email codes stay as the way that always works (an installed iPhone app may not open Google's window).
+let GCFG;
+async function googleButton(el, onToken) {
+  if (!el) return;
+  try {
+    GCFG = GCFG || await api('/api/auth/config');
+    if (!GCFG.google) return;
+    if (!window.google?.accounts?.id) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+    google.accounts.id.initialize({ client_id: GCFG.google, callback: (r) => onToken(r.credential), ux_mode: 'popup', auto_select: false });
+    google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: Math.min(360, el.clientWidth || 320) });
+    el.insertAdjacentHTML('afterend', '<div class="orline"><span>or use your email</span></div>');
+  } catch { /* no Google today: email codes still work */ }
+}
 function signInSheet(after, why = '') {
   let email = member()?.email || '';
   const step1 = () => `${why ? `<p class="muted" style="margin-top:0">${esc(why)}</p>` : ''}
+    <div id="gbtn" class="gbtn"></div>
     <form id="sf1"><label class="field"><span>Your email</span><input class="input" id="sem" type="email" autocomplete="email" inputmode="email" required value="${esc(email)}" placeholder="you@example.com"></label>
     <button class="btn primary" style="width:100%">Email me a code</button></form>
     <p class="small muted">Free. No password: we email you a 6-digit code each time you sign in on a new device. We use your email only to sign you in and to reach you if you win a prize.</p>`;
@@ -68,7 +83,21 @@ function signInSheet(after, why = '') {
     <form id="sf2"><label class="field"><span>6-digit code</span><input class="input code-input" id="scode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required value="${dev || ''}"></label>
     <button class="btn primary" style="width:100%">Sign in</button></form>
     <p class="small muted">Not there? Check spam, or <a href="#" id="sback">use a different email</a>.</p>`;
+  const done = async (r) => {
+    ME.pid = r.pid; ME.token = r.token; store.set('pid', r.pid); store.set('token', r.token);
+    store.set('member', { email: r.email, name: r.name, created: r.created });
+    if (r.name && !getName()) setName(r.name);
+    const m = await refreshMember();
+    closeSheet();
+    toast(`Signed in as ${r.email}`);
+    if (m && !m.complete) return profileSheet(after, true);
+    after && after();
+  };
   sheet('Sign in or join', step1(), function mount(body) {
+    googleButton(body.querySelector('#gbtn'), async (credential) => {
+      try { await done(await api('/api/auth/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential, pid: ME.pid, token: ME.token, name: getName() }) })); }
+      catch (err) { toast(err.message); }
+    });
     const f1 = body.querySelector('#sf1');
     if (f1) f1.onsubmit = async (e) => {
       e.preventDefault();
@@ -86,15 +115,7 @@ function signInSheet(after, why = '') {
       e.preventDefault();
       const btn = f2.querySelector('button'); btn.disabled = true;
       try {
-        const r = await api('/api/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, code: body.querySelector('#scode').value, pid: ME.pid, token: ME.token, name: getName() }) });
-        ME.pid = r.pid; ME.token = r.token; store.set('pid', r.pid); store.set('token', r.token);
-        store.set('member', { email: r.email, name: r.name, created: r.created });
-        if (r.name && !getName()) setName(r.name);
-        const m = await refreshMember();
-        closeSheet();
-        toast(`Signed in as ${r.email}`);
-        if (m && !m.complete) return profileSheet(after, true);
-        after && after();
+        await done(await api('/api/auth/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, code: body.querySelector('#scode').value, pid: ME.pid, token: ME.token, name: getName() }) }));
       } catch (err) { toast(err.message); btn.disabled = false; }
     };
   });

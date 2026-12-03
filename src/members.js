@@ -97,6 +97,21 @@ export class Members extends DurableObject {
         return json({ error: 'That code is not right' }, 400);
       }
       await S.delete('c:' + email);
+      return this.signIn(email, b);
+    }
+
+    if (path === '/google') { // the worker calls this only after checking Google's signed token for this email
+      const email = cleanEmail(b.email);
+      if (!email) return json({ error: 'bad email' }, 400);
+      return this.signIn(email, b);
+    }
+    return this.more(path, b);
+  }
+
+  // One email proven (by a typed code or by Google): sign this device in, making the member on first use.
+  async signIn(email, b) {
+    const S = this.ctx.storage;
+    {
       let m = await S.get('e:' + email);
       if (!m) {
         const pid = String(b.pid || ''), token = String(b.token || '');
@@ -109,6 +124,10 @@ export class Members extends DurableObject {
       await S.put('e:' + email, m);
       return json({ ok: true, email, pid: m.pid, token: m.token, name: m.name, created: m.created });
     }
+  }
+
+  async more(path, b) {
+    const S = this.ctx.storage;
 
     if (path === '/whois') { // { pid, token } -> the member, if this pair belongs to one
       const email = await S.get('p:' + String(b.pid || ''));

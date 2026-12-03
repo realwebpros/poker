@@ -4,6 +4,7 @@ import { Table } from './table.js';
 import { Members, whois } from './members.js';
 import { Tourney } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
+import { googleEmail } from './google.js';
 
 export { Table, Tourney, Members };
 
@@ -58,6 +59,18 @@ export default {
         if (r.status === 200) return json({ code });
       }
       return json({ error: 'Could not make a table, try again' }, 503);
+    }
+
+    // Sign in with Google (shown only when GOOGLE_CLIENT_ID is set): the browser sends Google's signed token.
+    if (path === '/api/auth/config') return json({ google: env.GOOGLE_CLIENT_ID || null });
+    if (path === '/api/auth/google' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      let who = null;
+      try { who = await googleEmail(b.credential, env.GOOGLE_CLIENT_ID); } catch (e) { console.log('google check', e.message); }
+      if (!who) return json({ error: 'Google sign-in did not work. Try again, or use your email.' }, 401);
+      return env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/google', {
+        method: 'POST', body: JSON.stringify({ email: who.email, pid: b.pid, token: b.token, name: b.name || who.name }),
+      });
     }
 
     // Members: sign up / sign in by a code sent to the email address.

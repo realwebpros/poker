@@ -491,3 +491,9 @@ body.tvmode { background: #0f2a20; overflow: hidden; cursor: none; }
 .tvcode button{font:inherit;font-size:30px;font-weight:700;padding:14px 30px;border-radius:14px;border:0;background:#f2d38a;color:#1d2a22;cursor:pointer}
 .tvhome .tvsub a{color:#f2d38a}
 .tvpick>span{min-width:0}
+
+/* Sign in with Google */
+.gbtn { display: flex; justify-content: center; min-height: 0; }
+.gbtn:not(:empty) { min-height: 44px; margin-bottom: 4px; }
+.orline { display: flex; align-items: center; gap: 10px; color: var(--muted, #6b7280); font-size: 13px; margin: 12px 0 6px; }
+.orline::before, .orline::after { content: ''; flex: 1; height: 1px; background: #e5e7eb; }

@@ -792,6 +792,7 @@ const TABLE = {
     stage.querySelectorAll('[data-sit]').forEach((b) => (b.onclick = () => this.sit(Number(b.dataset.sit))));
     this.wireView(stage);
     this.actionFx(h);
+    this.winFx(h);
     // chat bubbles over seats
     const recentChat = S.chat.filter((m) => Date.now() + this.offset - m.at < 5000 && !UI.popped.has(m.at + m.pid));
     for (const m of recentChat) {
@@ -995,6 +996,37 @@ const TABLE = {
     });
   },
 
+  // A hand just ended: slide chips from the middle of the table to each winner, and pop up what they won.
+  winFx(h) {
+    if (!h || !h.result || UI.wonShown === `${this.S.table.id}:${h.no}`) return;
+    UI.wonShown = `${this.S.table.id}:${h.no}`;
+    const layer = document.querySelector('.fxlayer');
+    const from = (document.querySelector('#stage .board') || document.querySelector('#stage .felt'))?.getBoundingClientRect();
+    if (!layer || !from) return;
+    const fx = from.left + from.width / 2, fy = from.top + from.height / 2;
+    Object.entries(h.result.won).forEach(([seat, amount], w) => {
+      const plate = document.querySelector(`#stage .seat[data-seat="${seat}"] .plate`);
+      if (!plate || !(amount > 0)) return;
+      const r = plate.getBoundingClientRect();
+      const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
+      const n = Math.min(10, 4 + Math.round(Math.log2(1 + amount / Math.max(1, st().bb))));
+      for (let i = 0; i < n; i++) {
+        const c = document.createElement('div');
+        c.className = 'potchip';
+        const jx = (Math.random() - 0.5) * 26, jy = (Math.random() - 0.5) * 14;
+        c.style.cssText = `left:${fx + jx}px;top:${fy + jy}px;--dx:${tx - fx - jx}px;--dy:${ty - fy - jy}px;animation-delay:${w * 250 + i * 55}ms`;
+        layer.appendChild(c);
+        setTimeout(() => c.remove(), 1000 + w * 250 + i * 55);
+      }
+      const pop = document.createElement('div');
+      pop.className = 'winpop';
+      pop.textContent = `${Number(seat) === this.S.me.seat ? 'You win' : (h.names?.[seat]?.name || 'Wins')} +${fmt(amount)}`;
+      pop.style.cssText = `left:${tx}px;top:${r.top - 6}px;animation-delay:${w * 250 + 600}ms`;
+      layer.appendChild(pop);
+      setTimeout(() => pop.remove(), 3200 + w * 250);
+    });
+  },
+
   waitingText() {
     const S = this.S;
     const h = S.hand;
@@ -1046,9 +1078,10 @@ const TABLE = {
       const presets = [['Min', L.minTo], ['½ pot', potTo(0.5)], ['¾ pot', potTo(0.75)], ['Pot', potTo(1)], ['All in', L.maxTo]];
       el.innerHTML = `
         ${UI.raiseOpen ? `<div class="raisebox">
-          <div class="presets">${presets.map(([lab, v]) => `<button data-to="${v}" class="${UI.raiseTo === v ? 'on' : ''}">${lab}</button>`).join('')}</div>
-          <div class="slide"><input type="range" min="${L.minTo}" max="${L.maxTo}" step="${Math.max(1, Math.floor(st().bb / 2))}" value="${UI.raiseTo}" id="slider">
-          <input class="amt" id="amt" inputmode="numeric" value="${UI.raiseTo}"></div></div>` : ''}
+          <button class="rbx" data-rclose aria-label="Close">${icon('x')}</button>
+          <input class="amt" id="amt" inputmode="numeric" value="${UI.raiseTo}" aria-label="Amount">
+          <input type="range" min="${L.minTo}" max="${L.maxTo}" step="${Math.max(1, Math.floor(st().bb / 2))}" value="${UI.raiseTo}" id="slider">
+          <div class="presets">${presets.slice().reverse().map(([lab, v]) => `<button data-to="${v}" class="${UI.raiseTo === v ? 'on' : ''}">${lab}</button>`).join('')}</div></div>` : ''}
         <div class="main">
           <button class="btn fold" data-a="fold">Fold</button>
           <button class="btn call" data-a="${L.canCheck ? 'check' : 'call'}">${L.canCheck ? 'Check' : `Call ${fmt(L.toCall)}${allInCall ? ' (all in)' : ''}`}</button>
@@ -1062,6 +1095,7 @@ const TABLE = {
         UI.raiseOpen = false;
       }));
       el.querySelectorAll('[data-to]').forEach((b) => (b.onclick = () => { UI.raiseTo = Number(b.dataset.to); this.renderActions(); }));
+      const rc = el.querySelector('[data-rclose]'); if (rc) rc.onclick = () => { UI.raiseOpen = false; this.renderActions(); };
       const slider = el.querySelector('#slider');
       const amt = el.querySelector('#amt');
       const raiseBtn = el.querySelector('[data-a="raise"]');

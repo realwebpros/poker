@@ -35,7 +35,7 @@ try {
   <p>The prizes are provided by <b>${esc(sp.name)}</b> (the "Sponsor"). The tournament is run by Web Pros, a Utah business (the "Administrator"), on Square Deal at wpn.us.</p>
 
   <h2>2. Who can enter</h2>
-  <p>Open to legal residents of the 50 United States and the District of Columbia${esc(excl)}, who are 18 or older (or the age of majority where they live, if higher) when they enter. Employees of the Sponsor and the Administrator, and members of their households, may not enter. One entry per person: one free member account, verified by email. A person found using more than one account is disqualified.</p>
+  <p>Open to legal residents of the 50 United States and the District of Columbia${esc(excl)}, who are 18 or older (or the age of majority where they live, if higher) when they enter${sp.domain ? `, and who sign in with an email address ending in @${esc(sp.domain)}` : ''}.${sp.private ? ' This tournament is by invitation: it is not listed publicly.' : ''} Employees of the Sponsor and the Administrator, and members of their households, may not enter. One entry per person: one free member account, verified by email. A person found using more than one account is disqualified.</p>
 
   <h2>3. How to enter</h2>
   <p>Sign in or create a free member account at wpn.us, open this tournament (code <b>${esc(t.id)}</b>) and sign up before it starts. Sign-ups close at the start: <b>${esc(start)}</b>. Up to ${t.maxSeats} players may enter, first come first served.</p>

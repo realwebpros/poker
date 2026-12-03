@@ -36,6 +36,8 @@ export function cleanSponsor(x = {}) {
     offer: cleanText(x.offer, 240), // shown to every player when they go out or it ends
     optIn: !!x.optIn, // players may tick "send me offers from <sponsor>"
     test: !!x.test, // a test run: bots allowed, not listed publicly, claims marked TEST
+    private: !!x.private, // invite only: not on the public list (a team night, a customer event)
+    domain: /^[a-z0-9.-]+\.[a-z]{2,}$/.test(String(x.domain || '').trim().toLowerCase().replace(/^@/, '')) ? String(x.domain).trim().toLowerCase().replace(/^@/, '') : '', // only emails @this
     startAt: Number(x.startAt) > Date.now() ? Math.floor(Number(x.startAt)) : null,
     excluded: (Array.isArray(x.excluded) ? x.excluded : []).map((c) => String(c).toUpperCase()).filter((c) => US_STATES.includes(c)),
     hasLogo: false,
@@ -67,7 +69,7 @@ export class Tourney extends DurableObject {
         const logo = typeof b.logo === 'string' && b.logo.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]{20,300000})$/);
         if (logo) { await this.ctx.storage.put('logo', { type: logo[1], b64: logo[2] }); sp.hasLogo = true; }
         this.M.settings.sponsor = sp;
-        this.M.settings.public = !sp.test;
+        this.M.settings.public = !sp.test && !sp.private;
         this.M.claims = {};
       }
       await this.save();
@@ -164,6 +166,7 @@ export class Tourney extends DurableObject {
           if (!US_STATES.includes(state)) return err('This tournament is open to US residents only');
           if (sp.excluded.includes(state)) return err('Sorry, this tournament is not open to residents of your state');
           if (Object.entries(M.players).some(([p, x]) => p !== pid && x.email === email)) return err('That email is already signed up');
+          if (sp.domain && !email.endsWith('@' + sp.domain)) return err(`This tournament is for people with an @${sp.domain} email. Sign in with that one.`);
           extra = { email, state, optIn: sp.optIn && !!msg.optIn };
         }
         if (!M.players[pid]) {

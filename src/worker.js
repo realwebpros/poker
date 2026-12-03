@@ -48,7 +48,7 @@ export default {
       const body = await request.text();
       if (op === '/start') { // a little per-address limit on top of the per-email one
         const ip = request.headers.get('cf-connecting-ip') || '';
-        if (env.LOBBY) {
+        if (env.LOBBY && !env.DEV) {
           const r = await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/rate', { method: 'POST', body: JSON.stringify({ key: 'ip:' + ip, max: 20 }) });
           if (r.status === 429) return json({ error: 'Too many tries from here. Try again later.' }, 429);
         }

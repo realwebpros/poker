@@ -1370,7 +1370,7 @@ const TOURNEY = {
     const sp = set.sponsor;
     let main = '';
     if (T.status === 'waiting' && sp) {
-      main = `<h2>Free to enter</h2><p class="muted" style="margin-top:0"><b>${total}</b> signed up${set.maxPlayers < 90 ? ` of ${set.maxPlayers}` : ''}.${sp.startAt ? ` Starts <b>${whenText(sp.startAt)}</b>.` : ''} Open to US residents 18 and older${sp.excluded.length ? ` (not ${sp.excluded.join(', ')})` : ''}. One entry per person.</p>`;
+      main = `<h2>Free to enter</h2><p class="muted" style="margin-top:0"><b>${total}</b> signed up${set.maxPlayers < 90 ? ` of ${set.maxPlayers}` : ''}.${sp.startAt ? ` Starts <b>${whenText(sp.startAt)}</b>.` : ''} Open to US residents 18 and older${sp.excluded.length ? ` (not ${sp.excluded.join(', ')})` : ''}${sp.domain ? ` with an <b>@${esc(sp.domain)}</b> email` : ''}. One entry per person.${sp.private ? ' Invite only: share the link with your group.' : ''}</p>`;
       if (me.registered) main += `<div class="row wrap"><span class="pill green">✓ You're in as ${esc(me.name)}</span><button class="btn ghost small" data-do="unregister">Leave the list</button></div><p class="small muted">Be here at the start time: the tournament deals you in automatically, and your chips are blinded away if you're not.</p>`;
       else if (!me.member) main += `<button class="btn primary" id="spsign" style="width:100%">${icon('user')} Sign in or join to enter (free)</button><p class="small muted">Prizes need a real person to send them to, so entries need a free member account.</p>`;
       else main += `<form id="spform">

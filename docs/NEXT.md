@@ -18,3 +18,6 @@
 - [ ] **Paid private tables**: the host pays a small fee to create a private table and invites family/crew; players free.
       Fee is for the software, never tied to chips or prizes (keeps it clear of gambling). Needs Stripe + a price decision.
 - [ ] Sponsor ads beyond the card: optional short sponsor video at level breaks (a later step).
+- [x] Team nights / customer events (12-03): sponsored tournament with **Private** (unlisted) + **Only for emails ending in** a company domain.
+- [ ] Ideas from Scott: employers sponsor a prize for teams after work; vendors host customer poker nights as a sales tool.
+      Pricing for companies to be decided (per event). Employer prizes to employees are usually taxable pay: the company's HR handles it.

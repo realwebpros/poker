@@ -271,9 +271,10 @@ function route() {
   if (TOURNEY.code) TOURNEY.leave();
   if (tvMod) tvMod.closeTV();
   // The TV screen is a display, not a player: no sign-in.
-  const tv = location.pathname.match(/^\/tv\/([A-Za-z0-9]{6})\/?$/);
+  // /tv/CODE (one game) or /tv/joes-pub (a venue: always its current or next game).
+  const tv = location.pathname.match(/^\/tv\/([A-Za-z0-9-]{3,40})\/?$/);
   const H = { esc, fmt, cardHTML, icon, ordinal, go };
-  if (tv) return import('./tv.js').then((m) => { tvMod = m; m.openTV(tv[1].toUpperCase(), H); });
+  if (tv) return import('./tv.js').then((m) => { tvMod = m; m.openTVPath(tv[1], H); });
   if (/^\/tv\/?$/.test(location.pathname)) return import('./tv.js').then((m) => { tvMod = m; m.openTVHome(H); });
   if (!member()) return renderGate();
   if (!member().complete) return renderProfileGate();

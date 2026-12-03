@@ -23,6 +23,12 @@ export function cleanTourneySettings(input = {}) {
 
 // Sponsored tournaments (made only from the admin page): free to enter, a business puts up the prize.
 export const US_STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
+// A venue's TV address (/tv/joes-pub): lowercase letters, digits and dashes, 3-40 long.
+export function cleanVenue(v) {
+  const s = String(v || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+  return s.length >= 3 ? s : '';
+}
+
 export function cleanSponsor(x = {}) {
   const url = String(x.url || '').trim();
   return {
@@ -40,6 +46,7 @@ export function cleanSponsor(x = {}) {
     domain: /^[a-z0-9.-]+\.[a-z]{2,}$/.test(String(x.domain || '').trim().toLowerCase().replace(/^@/, '')) ? String(x.domain).trim().toLowerCase().replace(/^@/, '') : '', // only emails @this
     startAt: Number(x.startAt) > Date.now() ? Math.floor(Number(x.startAt)) : null,
     excluded: (Array.isArray(x.excluded) ? x.excluded : []).map((c) => String(c).toUpperCase()).filter((c) => US_STATES.includes(c)),
+    venue: cleanVenue(x.venue),
     hasLogo: false,
   };
 }
@@ -523,7 +530,7 @@ export class Tourney extends DurableObject {
       humans: players.filter((p) => !p.bot).length, bots: players.filter((p) => p.bot).length,
       left: players.filter((p) => !p.place).length, tables: this.liveTables().length, created: M.created,
       winner: M.places.find((p) => p.place === 1)?.name || null,
-      sponsor: M.settings.sponsor ? M.settings.sponsor.name : null, claims: M.claims ? Object.keys(M.claims).length : 0,
+      sponsor: M.settings.sponsor ? M.settings.sponsor.name : null, venue: M.settings.sponsor?.venue || null, claims: M.claims ? Object.keys(M.claims).length : 0,
     };
     const key = JSON.stringify(info);
     if (key === this.lastReg && Date.now() - (this.lastRegAt || 0) < 60000) return;

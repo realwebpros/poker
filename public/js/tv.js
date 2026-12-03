@@ -20,16 +20,17 @@ const tvId = (() => {
 const TV = {
   code: null, kind: null, M: null, T: null, mws: null, tws: null, table: null, rotateAt: 0, offset: 0, timer: null, wake: null,
 
-  async open(code, helpers) {
+  async open(code, helpers, venue = null) {
     H = helpers;
     this.close();
     this.code = code;
+    this.venue = venue; this.venueAt = Date.now() + VENUE_EVERY;
     document.body.classList.add('tvmode');
     app().innerHTML = '<div class="tv"><div class="tvload">Loading…</div></div>';
     const has = async (p) => (await fetch(p).catch(() => null))?.ok;
     if (await has(`/api/m/${code}/info`)) { this.kind = 'm'; this.connectM(); }
     else if (await has(`/api/t/${code}/info`)) { this.kind = 't'; this.watch(code); }
-    else { app().innerHTML = `<div class="tv"><div class="tvload">No game with the code ${H.esc(code)}</div></div>`; return; }
+    else { app().innerHTML = `<div class="tv"><div class="tvload">No game with the code ${H.esc(code)}</div></div>`; return false; }
     this.timer = setInterval(() => this.tick(), 1000);
     this.ping = setInterval(() => { for (const w of [this.mws, this.tws]) if (w && w.readyState === 1) w.send('ping'); }, 25000);
     this.keepAwake();
@@ -38,7 +39,8 @@ const TV = {
   },
 
   close() {
-    clearInterval(this.timer); clearInterval(this.ping);
+    clearInterval(this.timer); clearInterval(this.ping); clearTimeout(this.venueWait);
+    this.venue = null;
     for (const w of [this.mws, this.tws]) if (w) { w.onclose = null; try { w.close(); } catch {} }
     this.mws = this.tws = null; this.M = this.T = null; this.table = null; this.code = null;
     document.body.classList.remove('tvmode');
@@ -80,6 +82,8 @@ const TV = {
   },
 
   tick() {
+    // A venue's TV asks every 10 minutes which game to show, so the next tournament takes over by itself.
+    if (this.venue && Date.now() > this.venueAt) { this.venueAt = Date.now() + VENUE_EVERY; openVenue(this.venue, H, this.code); }
     if (this.kind === 'm' && this.M) { this.pickTable(); const c = document.querySelector('.tvclock'); if (c) c.innerHTML = this.clockHTML(); const s = document.querySelector('.tvstarts'); if (s) s.innerHTML = this.startsHTML(); }
   },
 
@@ -210,6 +214,32 @@ const TV = {
 };
 
 export function openTV(code, helpers) { localStorage.setItem('sd.tvlast', code); return TV.open(code, helpers); }
+
+const VENUE_EVERY = 10 * 60000;
+// /tv/<x>: a 6-character game code first, else a venue's fixed address.
+export async function openTVPath(x, helpers) {
+  H = helpers;
+  if (/^[A-Za-z0-9]{6}$/.test(x) && (await openTV(x.toUpperCase(), helpers)) !== false) return;
+  return openVenue(x.toLowerCase(), helpers);
+}
+
+// A venue (/tv/joes-pub): show whichever of its tournaments is on now, else the winner of tonight's, else the next.
+// `current` = the code on screen already: nothing changes when it is still the one.
+async function openVenue(slug, helpers, current = null) {
+  H = helpers;
+  const r = await fetch('/api/venue/' + encodeURIComponent(slug)).catch(() => null);
+  const v = r && r.ok ? await r.json().catch(() => null) : null;
+  if (current && (!v || v.code === current)) return; // a failed check keeps showing what's up
+  if (r && r.status === 404) { TV.close(); app().innerHTML = `<div class="tv"><div class="tvload">No game or venue called ${H.esc(slug)}</div></div>`; return; }
+  localStorage.setItem('sd.tvlast', slug);
+  if (v?.code && (await TV.open(v.code, helpers, slug)) !== false) return;
+  // Nothing scheduled (or we could not ask): say so, and look again in 10 minutes.
+  TV.close();
+  document.body.classList.add('tvmode');
+  app().innerHTML = `<div class="tv tvhome"><div class="tvbrand">${H.icon('tv')} Abe’s Den</div>
+    <h1>${v?.name ? H.esc(v.name) : 'Poker night'}</h1><p class="tvsub">The next game shows here as soon as it's scheduled.</p></div>`;
+  TV.venueWait = setTimeout(() => openVenue(slug, helpers), VENUE_EVERY);
+}
 
 // /tv with no code: pick what this TV shows. One lobby fetch on open (no polling); if exactly one sponsored
 // game is listed it opens by itself, so a bar can bookmark wpn.us/tv and never type a code.

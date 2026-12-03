@@ -85,7 +85,7 @@ async function load() {
     </div>
     <div class="card-panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Sponsored tournaments</h2><button class="btn small primary" id="newsp">New sponsored tournament</button></div>
       <div id="spformwrap"></div>
-      ${games.filter((g) => g.sponsor).map((g) => `<div class="grow"><div><b>${esc(g.name)}</b> <span class="small muted">${g.id} · ${esc(g.sponsor)}</span>
+      ${games.filter((g) => g.sponsor).map((g) => `<div class="grow"><div><b>${esc(g.name)}</b> <span class="small muted">${g.id} · ${esc(g.sponsor)}${g.venue ? ` · <a href="/tv/${esc(g.venue)}" target="_blank">/tv/${esc(g.venue)}</a>` : ''}</span>
         <div class="meta">${g.humans} entered · ${g.status === 'finished' ? `won by ${esc(g.winner || '?')} · ${g.claims} claim${g.claims === 1 ? '' : 's'} in` : g.status === 'waiting' ? 'signing up' : `${g.left} left`}</div></div>
         <div class="acts"><a class="btn small" href="/m/${g.id}" target="_blank">Open</a><button class="btn small ghost" data-detail="${g.id}">Entries${g.claims ? ' + claims' : ''}</button><button class="btn small ghost kill" data-kill="${g.id}" data-kind="tourney" data-name="${esc(g.name)}">Close</button></div>
         <div class="detail" id="d-${g.id}" hidden></div></div>`).join('') || '<div class="empty" style="margin-top:8px">None yet.</div>'}
@@ -159,6 +159,7 @@ $('#out').addEventListener('click', (e) => {
   w.innerHTML = `<form class="spf" style="margin-top:12px">
     <label class="field full"><span>Tournament name</span><input class="input" name="name" maxlength="40" required placeholder="e.g. Joe's Pub Thursday Freeroll"></label>
     <label class="field"><span>Sponsor name</span><input class="input" name="sname" maxlength="60" required></label>
+    <label class="field"><span>TV address: ${location.host}/tv/…</span><input class="input" name="venue" maxlength="40" placeholder="joes-pub" title="The bar's fixed TV address: it always shows this sponsor's current or next tournament. Use the same one every week."></label>
     <label class="field"><span>Sponsor website (https://…, optional)</span><input class="input" name="url" maxlength="200" placeholder="https://"></label>
     <label class="field full"><span>One line about the sponsor (optional)</span><input class="input" name="about" maxlength="300"></label>
     <label class="field"><span>Sponsor logo (square works best)</span><input class="input" type="file" name="logo" accept="image/*"></label>
@@ -180,6 +181,10 @@ $('#out').addEventListener('click', (e) => {
     <div class="warnbox full" id="spwarn">Rules of thumb: total prizes over $5,000 need registration and a bond in New York and Florida, and Rhode Island has rules from $500; leave those states out unless that's been done. Have a lawyer read the official rules page once before the first real prize.</div>
     <button class="btn primary full" style="margin-top:8px">Create it</button></form>`;
   const f = w.querySelector('form');
+  const slug = (s) => String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  let venueTouched = false;
+  f.venue.oninput = () => { venueTouched = true; };
+  f.sname.oninput = () => { if (!venueTouched) f.venue.value = slug(f.sname.value); };
   f.onsubmit = async (ev) => {
     ev.preventDefault();
     const fd = new FormData(f);
@@ -197,13 +202,14 @@ $('#out').addEventListener('click', (e) => {
     const body = {
       pid: sget('pid'), token: sget('token'), logo,
       settings: { name: fd.get('name'), maxPlayers: Number(fd.get('max')) || 90, levelMinutes: Number(fd.get('lvl')) || 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'hand', public: true },
-      sponsor: { name: fd.get('sname'), url: fd.get('url'), about: fd.get('about'), prizes: [fd.get('p1'), fd.get('p2'), fd.get('p3')], value: Number(fd.get('value')),
+      sponsor: { name: fd.get('sname'), venue: slug(fd.get('venue')), url: fd.get('url'), about: fd.get('about'), prizes: [fd.get('p1'), fd.get('p2'), fd.get('p3')], value: Number(fd.get('value')),
         charity: !!fd.get('charity'), adText: fd.get('adText'), offer: fd.get('offer'), optIn: !!fd.get('optIn'), test: !!fd.get('test'), private: !!fd.get('private'), domain: fd.get('domain'), startAt: new Date(fd.get('start')).getTime(), excluded: String(fd.get('excl') || '').toUpperCase().split(/[^A-Z]+/).filter((x) => STATES.includes(x)) },
     };
     const r = await fetch('/api/admin/sponsored', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { alert(j.error || 'Could not create it'); btn.disabled = false; btn.textContent = 'Create it'; return; }
-    w.innerHTML = `<div class="warnbox" style="margin-top:12px">Created <b>${j.code}</b>. Share <a href="/m/${j.code}" target="_blank">wpn.us/m/${j.code}</a> · rules at <a href="/rules?m=${j.code}" target="_blank">wpn.us/rules?m=${j.code}</a>. It also shows on the home screen under Sponsored tournaments.</div>`;
+    const host = location.host;
+    w.innerHTML = `<div class="warnbox" style="margin-top:12px">Created <b>${j.code}</b>. Share <a href="/m/${j.code}" target="_blank">${host}/m/${j.code}</a> · rules at <a href="/rules?m=${j.code}" target="_blank">${host}/rules?m=${j.code}</a>.${j.venue ? ` The bar's TV: <a href="/tv/${j.venue}" target="_blank"><b>${host}/tv/${j.venue}</b></a> (the same address every week: it always shows their current or next game).` : ''} It also shows on the home screen under Sponsored tournaments.</div>`;
     setTimeout(load, 1500);
   };
 });

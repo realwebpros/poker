@@ -50,7 +50,11 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
 - Bar TV (12-03): `/tv/CODE` (no sign-in; `public/js/tv.js`, dynamic import from `route()`), for a tournament or a table.
   Waiting = sponsor, prizes, countdown, names, big QR; playing = one table drawn top-down (rotates every 40 s) + side
   panel (sponsor, blinds clock, players left, chip leaders, QR); finished = winner + podium + offer. WebSockets only,
-  no polling. Links: tourney page TV icon, table menu "Show on a TV". Shots: `tools/shoot-tv.mjs [bots]` (house bots
+  no polling. Venue address (12-03): `/tv/joes-pub` = a bar's fixed TV address (`sponsor.venue`, set in the /admin form,
+  default from the sponsor name). Lobby keeps `v:slug` (last 20 codes); `/api/venue/slug` -> `pickVenueGame` (running, else
+  finished < 3 h ago, else soonest signing up); the TV re-asks every 10 min. `/tv/X`: 6-char code first, else venue.
+  Works inside a Simpleshow Web page slide (tested in its sandboxed iframe). Test: `node test/venue.mjs` (local).
+  Links: tourney page TV icon, table menu "Show on a TV". Shots: `tools/shoot-tv.mjs [bots]` (house bots
   play tight: a full run takes well over 5 min) and `tools/shoot-tv-done.mjs CODE` (after `test/mtt.mjs` finishes one).
 - Organizers (12-03): only they start tables and tournaments. A member is one when the admin switches it on in /admin
   (Members card, `POST /api/admin/organizer` -> Members `/organizer`, `whois().organizer`), or the device carries the

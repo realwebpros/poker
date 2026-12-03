@@ -2,7 +2,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Table } from './table.js';
 import { Members, whois } from './members.js';
-import { Tourney } from './tourney.js';
+import { Tourney, cleanVenue } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
 import { googleEmail } from './google.js';
 
@@ -160,6 +160,9 @@ export default {
       const pid = String(b.pid || ''), token = String(b.token || '');
       if (!/^[a-z0-9]{8,40}$/.test(pid) || token.length < 20) return json({ error: 'bad identity' }, 400);
       const tokenHash = await sha256Hex(token);
+      b.sponsor = b.sponsor || {};
+      const venue = cleanVenue(b.sponsor.venue) || cleanVenue(b.sponsor.name);
+      b.sponsor.venue = venue;
       for (let tries = 0; tries < 5; tries++) {
         const code = newCode();
         const t = await env.TABLE.get(env.TABLE.idFromName(code)).fetch('https://table/info');
@@ -167,7 +170,11 @@ export default {
         const r = await env.TOURNEY.get(env.TOURNEY.idFromName(code)).fetch('https://tourney/init', {
           method: 'POST', body: JSON.stringify({ code, pid, tokenHash, settings: b.settings || {}, sponsor: b.sponsor || {}, logo: b.logo || null }),
         });
-        if (r.status === 200) return json({ code });
+        if (r.status !== 200) continue;
+        // The venue's fixed TV address now finds this one too.
+        if (venue) await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/venue-add', { method: 'POST',
+          body: JSON.stringify({ slug: venue, name: String(b.sponsor.name || '').slice(0, 60), code, startAt: Number(b.sponsor.startAt) || 0 }) });
+        return json({ code, venue });
       }
       return json({ error: 'Could not make the tournament, try again' }, 503);
     }
@@ -189,6 +196,10 @@ export default {
     if (path === '/api/admin/games') {
       return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/games');
     }
+
+    // A venue's fixed TV address: which of its tournaments to show right now (the TV asks every 10 minutes).
+    const vn = path.match(/^\/api\/venue\/([a-z0-9-]{3,40})$/i);
+    if (vn) return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/venue?slug=' + vn[1].toLowerCase());
 
     if (path === '/api/lobby') {
       const stub = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
@@ -232,6 +243,19 @@ export class Lobby extends DurableObject {
       await this.ctx.storage.put('tables', tables);
       return json({ ok: true });
     }
+    if (url.pathname === '/venue-add') {
+      const { slug, name, code, startAt } = await request.json();
+      const v = (await this.ctx.storage.get('v:' + slug)) || { slug, games: [] };
+      v.name = name || v.name;
+      v.games = [{ code, startAt, made: Date.now() }, ...v.games.filter((g) => g.code !== code)].slice(0, 20);
+      await this.ctx.storage.put('v:' + slug, v);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/venue') {
+      const v = await this.ctx.storage.get('v:' + url.searchParams.get('slug'));
+      if (!v) return json({ error: 'No venue with that address' }, 404);
+      return json({ slug: v.slug, name: v.name, ...pickVenueGame(v.games, await this.ctx.storage.get(v.games.flatMap((g) => ['g:' + g.code, 'x:' + g.code])), Date.now()) });
+    }
     if (url.pathname === '/games') {
       const rows = [...(await this.ctx.storage.list({ prefix: 'g:' })).values()];
       const cutoff = Date.now() - 45 * 24 * 3600 * 1000;
@@ -255,6 +279,18 @@ export class Lobby extends DurableObject {
       .sort((a, b) => b.players - a.players || b.at - a.at).slice(0, 100);
     return json({ tables: list });
   }
+}
+
+// What a venue's TV shows: a game being played; else one that ended in the last 3 hours (the winner stays up);
+// else the next one signing up (soonest start); else nothing. Games the admin closed are skipped.
+export function pickVenueGame(games, rows, now) {
+  const live = games.filter((g) => !rows.get('x:' + g.code)).map((g) => ({ ...g, row: rows.get('g:' + g.code) }))
+    .filter((g) => g.row || now - g.made < 3600000); // no report yet = just made
+  const status = (g) => g.row?.status || 'waiting';
+  const pick = live.find((g) => status(g) === 'running' || status(g) === 'paused')
+    || live.find((g) => status(g) === 'finished' && now - g.row.last < 3 * 3600000)
+    || live.filter((g) => status(g) === 'waiting').sort((a, b) => (a.startAt || Infinity) - (b.startAt || Infinity))[0];
+  return pick ? { code: pick.code, status: status(pick) } : { code: null };
 }
 
 // A sponsored tournament stays listed while sign-ups are open, until 6 hours past its start time.

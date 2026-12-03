@@ -109,6 +109,21 @@ const setName = (n) => {
   store.set('name', v);
 };
 
+function forget(code) { store.set('recent', store.get('recent', []).filter((r) => r.code !== code)); }
+// "Your tables" lives on this device, so it can't know a table was closed or cleared away: ask, and drop the gone ones.
+async function pruneRecent() {
+  const list = store.get('recent', []);
+  const gone = [];
+  await Promise.all(list.map(async (r) => {
+    const a = await fetch(`/api/${r.kind === 'm' ? 'm' : 't'}/${r.code}/info`).catch(() => null);
+    if (a && a.status === 404) gone.push(r.code);
+  }));
+  if (!gone.length) return;
+  store.set('recent', store.get('recent', []).filter((r) => !gone.includes(r.code)));
+  for (const c of gone) app.querySelector(`#recent [href$="/${c}"]`)?.remove();
+  const el = app.querySelector('#recent');
+  if (el && !el.querySelector('.list-item')) el.innerHTML = '<div class="empty">Tables you make or join show up here.</div>';
+}
 function remember(code, name, kind = 't') {
   const list = store.get('recent', []).filter((r) => r.code !== code);
   list.unshift({ code, name, kind, at: Date.now() });
@@ -237,6 +252,7 @@ function renderHome() {
     const so = app.querySelector('#signout'); if (so) so.onclick = signOut;
   };
   wireAcct();
+  pruneRecent();
   refreshMember().then((m) => { if (!m) route(); });
   const nameEl = app.querySelector('#name');
   nameEl.addEventListener('change', () => setName(nameEl.value));
@@ -372,6 +388,7 @@ const TABLE = {
     let info;
     try { info = await api(`/api/t/${code}/info`); } catch (e) {
       if (await api(`/api/m/${code}/info`).then(() => true, () => false)) return go(`/m/${code}`, true);
+      forget(code);
       app.innerHTML = `<div class="home"><div class="card-panel"><h2>No table with the code ${esc(code)}</h2><p class="muted">Check the code with whoever made it. Tables that sit unused for 45 days are cleared away.</p><button class="btn" id="h">Back home</button></div></div>`;
       app.querySelector('#h').onclick = () => go('/');
       return;
@@ -407,7 +424,7 @@ const TABLE = {
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'state') this.onState(m);
-      else if (m.t === 'closed') { this.closing = true; toast(m.text); go('/'); }
+      else if (m.t === 'closed') { this.closing = true; forget(this.code); toast(m.text); go('/'); }
       else if (m.t === 'error') { toast(m.text); if (/^Sign in to/.test(m.text)) refreshMember().then((x) => { if (!x) route(); }); }
     };
     ws.onclose = () => {
@@ -1241,6 +1258,7 @@ const TOURNEY = {
     app.innerHTML = `<div class="home"><div class="card-panel">Loading…</div></div>`;
     let info;
     try { info = await api(`/api/m/${code}/info`); } catch {
+      forget(code);
       app.innerHTML = `<div class="home"><div class="card-panel"><h2>No tournament with the code ${esc(code)}</h2><p class="muted">Check the code with whoever made it.</p><button class="btn" id="h">Back home</button></div></div>`;
       app.querySelector('#h').onclick = () => go('/');
       return;
@@ -1270,7 +1288,7 @@ const TOURNEY = {
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'state') this.onState(m);
-      else if (m.t === 'closed') { this.closing = true; toast(m.text); go('/'); }
+      else if (m.t === 'closed') { this.closing = true; forget(this.code); toast(m.text); go('/'); }
       else if (m.t === 'error') { toast(m.text); if (/^Sign in to/.test(m.text)) refreshMember().then((x) => { if (!x) route(); }); }
     };
     ws.onclose = () => {

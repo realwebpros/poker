@@ -333,3 +333,16 @@ body:has(#stage.story) .talkbtn { bottom: auto; top: calc(268px + env(safe-area-
 .whoseturn { color: #fff; font-size: 14px; margin-top: 6px; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
 .whoseturn b { color: #ffe08a; }
 .plate .tagline { white-space: nowrap; }
+
+/* Seated view: the same table seen from your chair. The felt tips away from you (real 3D), chips, board and
+   pot lie flat on it, and the players stand up on the rim facing you, smaller the farther away they sit. */
+.stage.across { perspective: 900px; perspective-origin: 50% 0%; padding: 0 0 22px; align-items: end; overflow: hidden; }
+.stage.across .felt { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%) rotateX(46deg); transform-origin: 50% 100%; transform-style: preserve-3d; width: min(118%, calc((100dvh - 150px) * 0.7)); aspect-ratio: 0.6; }
+@media (min-aspect-ratio: 1/1) {
+  .stage.across { perspective: 1400px; }
+  .stage.across .felt { width: min(90%, calc((100dvh - 140px) * 1.3)); aspect-ratio: 1.2; }
+}
+.stage.across .seat, .stage.across .empty-seat, .stage.across .seat-dot, .stage.across .chatpop { transform: translate(-50%, -100%) rotateX(-46deg); transform-origin: 50% 100%; }
+.stage.across .seat { margin-top: 22px; }
+.stage.across .seat.me { margin-top: 40px; }
+.stage.across .watermark { display: none; }

@@ -542,6 +542,7 @@ const TABLE = {
     const S = this.S;
     const stage = app.querySelector('#stage');
     stage.classList.toggle('story', UI.view === 'story');
+    stage.classList.toggle('across', UI.view === 'across');
     if (UI.view === 'story') return this.renderStory();
     const n = S.table.seats.length;
     const mySeat = S.me.seat;
@@ -1021,7 +1022,7 @@ const TABLE = {
     let html = mtt ? `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('trophy')} Tournament standings</button>`
       : `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('share')} Invite friends · code ${S.table.id}</button>`;
     html += rows.map(([a, b]) => `<div class="list-item"><span class="muted">${a}</span><b>${esc(b)}</b></div>`).join('');
-    html += `<div class="list-item"><span class="muted">Screen</span><span class="seg" style="margin:0"><button type="button" data-view="table" class="${UI.view === 'table' ? 'on' : ''}">Table</button><button type="button" data-view="story" class="${UI.view === 'story' ? 'on' : ''}">Story</button></span></div>`;
+    html += `<div class="list-item"><span class="muted">Screen</span><span class="seg" style="margin:0"><button type="button" data-view="table" class="${UI.view === 'table' ? 'on' : ''}">Table</button><button type="button" data-view="across" class="${UI.view === 'across' ? 'on' : ''}">Seated</button><button type="button" data-view="story" class="${UI.view === 'story' ? 'on' : ''}">Story</button></span></div>`;
     if (S.tourney && !mtt) html += `<button class="btn" id="places" style="width:100%;margin-top:12px">${icon('trophy')} Places so far</button>`;
     if (S.table.seats.some((x) => x && x.buyIns > 1) || s.mode === 'cash') {
       html += `<h3 style="margin:18px 0 6px;font-size:15px">Who's up, who's down</h3>`;

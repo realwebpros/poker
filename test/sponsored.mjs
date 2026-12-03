@@ -35,7 +35,7 @@ for (const p of people) {
   const v = await makeMember(BASE, { ...p, profile: p === people[0] ? { state: 'NY' } : {} });
   check(v.pid === p.pid && v.profileStatus === 200, `${p.name} became a member with a profile`);
 }
-check((await setProfile(BASE, people[1].pid, people[1].token, { birthday: '2015-01-01' })).error === 'Square Deal is for people 18 and older', 'under-18 profile refused');
+check((await setProfile(BASE, people[1].pid, people[1].token, { birthday: '2015-01-01' })).error === 'Abe’s Den is for people 18 and older', 'under-18 profile refused');
 check(/ZIP/.test((await setProfile(BASE, people[1].pid, people[1].token, { zip: '12' })).error || ''), 'bad ZIP refused');
 // a second device for P0 adopts P0's identity
 const dev2 = { pid: randomHex(8), token: randomHex(24) };

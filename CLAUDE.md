@@ -58,7 +58,10 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
   the worker forces private practice settings). DEV skips the check so the bot tests still make tables.
 - Admin Close: `/api/admin/close` -> `/admin-close` on the DO (sends `{t:'closed'}`, deletes everything); Lobby keeps an
   `x:CODE` tombstone for an hour so late pings don't re-list it.
-- Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/abesden-admin.txt` (each domain has its own storage: open it once per domain)
+- Admin (12-03): `/admin` (`public/admin.html`) is for members with the admin flag: the page sends the member's x-pid/x-token
+  and the worker's `isAdmin()` checks `whois().admin`. Old #key= links are ignored and the stored key wiped. The secret
+  `ADMIN_KEY` still works as an x-admin-key header for scripts (kept in `~/forclaude/abesden-admin.txt`, never in the repo
+  or a link); it set the first admins via `POST /api/admin/admin-flag`. Test: `node test/admin-member.mjs` (local).
   (never in the repo). Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 ## Fairness flow

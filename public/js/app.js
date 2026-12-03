@@ -211,10 +211,7 @@ function cardHTML(c, extra = '') {
   const r = RANKS[c >> 2], s = SUITS[c & 3];
   return `<span class="c ${s === 'h' || s === 'd' ? 'red' : ''} ${extra}"><span class="r">${r === 'T' ? '10' : r}</span><span class="s">${SUIT_SYMBOL[s]}</span></span>`;
 }
-// The admin's device (it opened the /admin link) carries the key; only it may start tables and tournaments.
-const adminKey = () => { try { return localStorage.getItem('sd.admin') || ''; } catch { return ''; } };
 async function api(path, opts) {
-  if (opts && adminKey()) opts = { ...opts, headers: { ...(opts.headers || {}), 'x-admin-key': adminKey() } };
   const r = await fetch(path, opts);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Something went wrong');
@@ -280,13 +277,13 @@ function renderHome() {
   <div class="home">
     <div class="brand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>
     <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
-    <div class="acct" id="acct">${icon('user')}<span>Signed in as <b>${esc(member()?.email || '')}</b></span><button class="linkbtn" id="myacct">Your account</button></div>
+    <div class="acct" id="acct">${icon('user')}<span>Signed in as <b>${esc(member()?.email || '')}</b></span><button class="linkbtn" id="myacct">Your account</button>${member()?.admin ? ' <a class="linkbtn" href="/admin">Admin</a>' : ''}</div>
     <div id="sponsored"></div>
 
     <div class="card-panel">
       <label class="field"><span>Your name at the table</span>
         <input class="input" id="name" maxlength="20" placeholder="e.g. Scott" value="${esc(getName())}" autocomplete="nickname"></label>
-      ${adminKey() || member()?.organizer ? `<div class="row">
+      ${member()?.organizer || member()?.admin ? `<div class="row">
         <button class="btn primary" id="new" style="flex:1">${icon('plus')} New table</button>
       </div>` : ''}
       <button class="btn ghost" id="practice" style="width:100%;margin-top:8px">${icon('bot')} Practice against bots</button>

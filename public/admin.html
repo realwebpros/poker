@@ -42,23 +42,23 @@
 <script type="module">
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// The key arrives once in the link (#key=...), then lives only on this device.
-const m = location.hash.match(/key=([A-Za-z0-9_-]+)/);
-if (m) { localStorage.setItem('sd.admin', m[1]); history.replaceState({}, '', '/admin'); }
-const key = localStorage.getItem('sd.admin') || '';
+// Admin is your own signed-in account (an admin member), not a secret link. Old key links are ignored and forgotten.
+if (/key=/.test(location.hash)) history.replaceState({}, '', '/admin');
+localStorage.removeItem('sd.admin');
 const ago = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 // This device is the host of sponsored tournaments made here (it can start one early or pause it).
 const sget = (k) => { try { return JSON.parse(localStorage.getItem('sd.' + k)); } catch { return null; } };
 const rnd = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const AH = (extra = {}) => ({ 'x-pid': sget('pid') || '', 'x-token': sget('token') || '', ...extra });
 if (!sget('pid') || !sget('token')) { localStorage.setItem('sd.pid', JSON.stringify(rnd(10))); localStorage.setItem('sd.token', JSON.stringify(rnd(24))); }
 const STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
 const MODE = { cash: 'Cash game', tourney: 'Tournament', mtt: 'Big tournament' };
 
 async function load() {
-  const r = await fetch('/api/admin/games', { headers: { 'x-admin-key': key } });
-  if (!r.ok) { $('#out').innerHTML = '<div class="card-panel"><h2>Not allowed</h2><p class="muted">Open the admin link with the key once on this device.</p></div>'; return; }
+  const r = await fetch('/api/admin/games', { headers: AH() });
+  if (!r.ok) { $('#out').innerHTML = '<div class="card-panel"><h2>Sign in first</h2><p class="muted">The admin area is for admin accounts. <a href="/">Sign in on the home screen</a> with your email, then come back to /admin.</p></div>'; return; }
   const { now, games } = await r.json();
-  const { members } = await (await fetch('/api/admin/members', { headers: { 'x-admin-key': key } })).json().catch(() => ({ members: [] }));
+  const { members } = await (await fetch('/api/admin/members', { headers: AH() })).json().catch(() => ({ members: [] }));
   const LIVE = 10 * 60000;
   const tables = games.filter((g) => g.kind === 'table' && !g.tourney);
   const live = games.filter((g) => !g.sponsor && now - g.last < LIVE && (g.kind === 'tourney' ? g.status !== 'finished' : g.online > 0));
@@ -92,7 +92,7 @@ async function load() {
     </div>
     <div class="card-panel"><h2>Playing now</h2>${live.filter((g) => !g.tourney).map(row).join('') || '<div class="empty">Nobody is playing right now.</div>'}</div>
     <div class="card-panel"><h2>Earlier</h2>${rest.slice(0, 200).map(row).join('') || '<div class="empty">No games yet.</div>'}</div>
-    <div class="card-panel"><h2>Members</h2>${members.slice(0, 300).map((m) => `<div class="grow"><div><b>${esc(m.email)}</b> <span class="small muted">${esc(m.name || '')}</span>${m.profile ? `<div class="meta">${esc(m.profile.name)} · ${esc(m.profile.city)}, ${esc(m.profile.state)} · age ${m.profile.age}${m.profile.news ? ' · wants news' : ''}</div>` : '<div class="meta">profile not finished</div>'}</div><div class="small muted" style="text-align:right">joined ${new Date(m.created).toLocaleDateString()}<br><button class="btn small ${m.organizer ? 'primary' : 'ghost'}" data-org="${esc(m.email)}" data-on="${m.organizer ? '' : '1'}" title="Organizers can start tables and tournaments">${m.organizer ? 'Organizer ✓' : 'Make organizer'}</button></div></div>`).join('') || '<div class="empty">Nobody has signed up yet.</div>'}</div>
+    <div class="card-panel"><h2>Members</h2>${members.slice(0, 300).map((m) => `<div class="grow"><div><b>${esc(m.email)}</b> <span class="small muted">${esc(m.name || '')}</span>${m.profile ? `<div class="meta">${esc(m.profile.name)} · ${esc(m.profile.city)}, ${esc(m.profile.state)} · age ${m.profile.age}${m.profile.news ? ' · wants news' : ''}</div>` : '<div class="meta">profile not finished</div>'}</div><div class="small muted" style="text-align:right">joined ${new Date(m.created).toLocaleDateString()}<br><button class="btn small ${m.organizer ? 'primary' : 'ghost'}" data-org="${esc(m.email)}" data-on="${m.organizer ? '' : '1'}" title="Organizers can start tables and tournaments">${m.organizer ? 'Organizer ✓' : 'Make organizer'}</button> <button class="btn small ${m.admin ? 'primary' : 'ghost'}" data-adm="${esc(m.email)}" data-on="${m.admin ? '' : '1'}" title="Admins can open this page">${m.admin ? 'Admin ✓' : 'Make admin'}</button></div></div>`).join('') || '<div class="empty">Nobody has signed up yet.</div>'}</div>
     <p class="small muted">Watching a table shows what any watcher sees: nobody's hidden cards. Tables count as live when someone (not a bot) is connected in the last 10 minutes. ${tables.length} tables and ${games.filter((g) => g.kind === 'tourney').length} big tournaments in the last 45 days.</p>`;
 }
 // Close a game for good: everyone there is sent home and the table (or tournament and all its tables) is deleted.
@@ -102,8 +102,18 @@ $('#out').addEventListener('click', async (e) => {
   const what = b.dataset.kind === 'tourney' ? 'tournament and all its tables' : 'table';
   if (!confirm(`Close "${b.dataset.name}" (${b.dataset.kill})?\n\nEveryone there is sent back to the home screen and the ${what} is deleted, hand records included. This can't be undone.`)) return;
   b.disabled = true; b.textContent = 'Closing…';
-  const r = await fetch('/api/admin/close', { method: 'POST', headers: { 'x-admin-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ id: b.dataset.kill, kind: b.dataset.kind }) });
+  const r = await fetch('/api/admin/close', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify({ id: b.dataset.kill, kind: b.dataset.kind }) });
   if (!r.ok) { alert('Could not close it.'); b.disabled = false; b.textContent = 'Close'; return; }
+  load();
+});
+// Admins: members who may open this page.
+$('#out').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-adm]');
+  if (!b) return;
+  if (!b.dataset.on && !confirm(`Take admin away from ${b.dataset.adm}?`)) return;
+  b.disabled = true;
+  const r = await fetch('/api/admin/admin-flag', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify({ email: b.dataset.adm, on: !!b.dataset.on }) });
+  if (!r.ok) { alert('Could not change it.'); b.disabled = false; return; }
   load();
 });
 // Organizers: members who may start tables and tournaments.
@@ -111,7 +121,7 @@ $('#out').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-org]');
   if (!b) return;
   b.disabled = true;
-  const r = await fetch('/api/admin/organizer', { method: 'POST', headers: { 'x-admin-key': key, 'content-type': 'application/json' }, body: JSON.stringify({ email: b.dataset.org, on: !!b.dataset.on }) });
+  const r = await fetch('/api/admin/organizer', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify({ email: b.dataset.org, on: !!b.dataset.on }) });
   if (!r.ok) { alert('Could not change it.'); b.disabled = false; return; }
   load();
 });
@@ -121,7 +131,7 @@ $('#out').addEventListener('click', async (e) => {
   if (!b) return;
   const box = $('#d-' + b.dataset.detail);
   if (!box.hidden) { box.hidden = true; return; }
-  const d = await (await fetch('/api/admin/tourney/' + b.dataset.detail, { headers: { 'x-admin-key': key } })).json();
+  const d = await (await fetch('/api/admin/tourney/' + b.dataset.detail, { headers: AH() })).json();
   const claims = Object.values(d.claims || {});
   const R = d.report || {};
   const h = (m) => (m >= 90 ? `${(m / 60).toFixed(1)} hours` : `${m} min`);
@@ -190,7 +200,7 @@ $('#out').addEventListener('click', (e) => {
       sponsor: { name: fd.get('sname'), url: fd.get('url'), about: fd.get('about'), prizes: [fd.get('p1'), fd.get('p2'), fd.get('p3')], value: Number(fd.get('value')),
         charity: !!fd.get('charity'), adText: fd.get('adText'), offer: fd.get('offer'), optIn: !!fd.get('optIn'), test: !!fd.get('test'), private: !!fd.get('private'), domain: fd.get('domain'), startAt: new Date(fd.get('start')).getTime(), excluded: String(fd.get('excl') || '').toUpperCase().split(/[^A-Z]+/).filter((x) => STATES.includes(x)) },
     };
-    const r = await fetch('/api/admin/sponsored', { method: 'POST', headers: { 'x-admin-key': key, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch('/api/admin/sponsored', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { alert(j.error || 'Could not create it'); btn.disabled = false; btn.textContent = 'Create it'; return; }
     w.innerHTML = `<div class="warnbox" style="margin-top:12px">Created <b>${j.code}</b>. Share <a href="/m/${j.code}" target="_blank">wpn.us/m/${j.code}</a> · rules at <a href="/rules?m=${j.code}" target="_blank">wpn.us/rules?m=${j.code}</a>. It also shows on the home screen under Sponsored tournaments.</div>`;

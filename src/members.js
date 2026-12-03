@@ -81,7 +81,7 @@ export class Members extends DurableObject {
       await sendMail(this.env, {
         to: email,
         subject: `${code} is your Abe’s Den code`,
-        text: `Your Abe’s Den ${member ? 'sign-in' : 'sign-up'} code is ${code}\n\nType it into the box in the app. It works for 15 minutes.\n\nIf you did not ask for this, ignore this email.\n\nAbe’s Den · play chips only · https://wpn.us`,
+        text: `Your Abe’s Den ${member ? 'sign-in' : 'sign-up'} code is ${code}\n\nType it into the box in the app. It works for 15 minutes.\n\nIf you did not ask for this, ignore this email.\n\nAbe’s Den · play chips only · https://abesden.com`,
         html: `<div style="font-family:Inter,Arial,sans-serif;max-width:440px;margin:auto;padding:24px;color:#15181d"><div style="font-weight:800;font-size:18px">♠ Abe’s Den</div><p>Your ${member ? 'sign-in' : 'sign-up'} code is</p><div style="font-size:34px;font-weight:800;letter-spacing:.12em;background:#f2f3f5;border-radius:12px;padding:14px;text-align:center">${code}</div><p style="color:#555">Type it into the box in the app. It works for 15 minutes. If you did not ask for this, ignore this email.</p></div>`,
       });
       return json({ ok: true, existing: !!member });
@@ -115,7 +115,7 @@ export class Members extends DurableObject {
       const m = email && await S.get('e:' + email);
       if (!m || !same(m.token, String(b.token || ''))) return json({ member: null });
       const p = m.profile;
-      return json({ member: { email: m.email, name: m.name, created: m.created, complete: !!p, organizer: !!m.organizer,
+      return json({ member: { email: m.email, name: m.name, created: m.created, complete: !!p, organizer: !!m.organizer, admin: !!m.admin,
         profile: p ? { ...p, age: ageOn(p.birthday) } : null } });
     }
 
@@ -146,6 +146,13 @@ export class Members extends DurableObject {
       if (!m) return json({ error: 'No member with that email' }, 404);
       m.organizer = !!b.on; await S.put('e:' + m.email, m);
       return json({ ok: true, organizer: m.organizer });
+    }
+
+    if (path === '/admin-flag') { // admin: { email, on } makes this member an admin (the /admin page by their own sign-in)
+      const m = await S.get('e:' + String(b.email || '').toLowerCase());
+      if (!m) return json({ error: 'No member with that email' }, 404);
+      m.admin = !!b.on; await S.put('e:' + m.email, m);
+      return json({ ok: true, admin: m.admin });
     }
 
     if (path === '/list') { // admin

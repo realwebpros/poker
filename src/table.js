@@ -390,6 +390,7 @@ export class Table extends DurableObject {
     if (T.hand && T.hand.street !== 'done') return;
     if (T.mtt && T.mtt.reportDue) return;
     this.applyAway();
+    if (!this.humanPlaying()) return; // bots never play on by themselves
     if (!nextDeal(T)) {
       // A tournament table that cannot deal (one player left here) asks the tournament for company.
       if (T.mtt && !T.mtt.stuckSent && T.seats.some(Boolean)) { T.mtt.stuckSent = true; T.mtt.reportDue = true; }
@@ -410,6 +411,13 @@ export class Table extends DurableObject {
     T.nextAt = roundTime(drandRound) + 400;
   }
 
+  // A cash table deals only while at least one person (not a bot) is sitting in. Tournaments play out.
+  humanPlaying() {
+    const T = this.T;
+    if (T.settings.mode !== 'cash') return true;
+    return T.seats.some((s) => s && !s.bot && !s.sitOut && s.stack > 0);
+  }
+
   // In a cash game, players marked away sit out (not dealt). In a tournament they are dealt and auto-folded.
   applyAway() {
     const T = this.T;
@@ -426,7 +434,7 @@ export class Table extends DurableObject {
       const p = T.pending;
       if (T.settings.mode !== 'cash') this.updateLevel();
       this.applyAway();
-      const plan = nextDeal(T);
+      const plan = this.humanPlaying() ? nextDeal(T) : null;
       if (!plan || T.status !== 'running') { T.pending = null; T.nextAt = null; return; }
       const drand = await fetchDrand(p.drandRound);
       const clientSeeds = { ...p.clientSeeds };

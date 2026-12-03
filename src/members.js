@@ -115,7 +115,7 @@ export class Members extends DurableObject {
       const m = email && await S.get('e:' + email);
       if (!m || !same(m.token, String(b.token || ''))) return json({ member: null });
       const p = m.profile;
-      return json({ member: { email: m.email, name: m.name, created: m.created, complete: !!p,
+      return json({ member: { email: m.email, name: m.name, created: m.created, complete: !!p, organizer: !!m.organizer,
         profile: p ? { ...p, age: ageOn(p.birthday) } : null } });
     }
 
@@ -139,6 +139,13 @@ export class Members extends DurableObject {
       m.name = cleanText(b.name, 20) || m.name;
       await S.put('e:' + email, m);
       return json({ ok: true });
+    }
+
+    if (path === '/organizer') { // admin: { email, on } lets this member start tables and tournaments
+      const m = await S.get('e:' + String(b.email || '').toLowerCase());
+      if (!m) return json({ error: 'No member with that email' }, 404);
+      m.organizer = !!b.on; await S.put('e:' + m.email, m);
+      return json({ ok: true, organizer: m.organizer });
     }
 
     if (path === '/list') { // admin

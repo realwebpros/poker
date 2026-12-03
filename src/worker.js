@@ -21,6 +21,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    const isAdmin = () => {
+      const key = request.headers.get('x-admin-key') || '';
+      return !!env.ADMIN_KEY && key.length >= 20 && timingSafe(key, env.ADMIN_KEY);
+    };
 
     if (path === '/api/tables' && request.method === 'POST') {
       let body;
@@ -28,7 +32,14 @@ export default {
       const pid = String(body.pid || '');
       const token = String(body.token || '');
       if (!/^[a-z0-9]{8,40}$/.test(pid) || token.length < 20) return json({ error: 'bad identity' }, 400);
-      if (!env.DEV && !(await whois(env, pid, token))) return json({ error: 'Sign in to make a table. It is free: just your email.' }, 403);
+      const who = await whois(env, pid, token);
+      if (!env.DEV && !who) return json({ error: 'Sign in to make a table. It is free: just your email.' }, 403);
+      // Only organizers (members the admin switched on) make tables (12-03). Anyone else gets a private
+      // practice table against bots, nothing more.
+      if (!isAdmin() && !who?.organizer && !env.DEV) {
+        if (!body.practice) return json({ error: 'Only the organizer can start tables right now. Join one with a code, or practice against bots.' }, 403);
+        body.settings = { mode: 'cash', name: 'Practice', bb: 20, sb: 10, startStack: 2000, maxSeats: 6, turnSeconds: 60, proofs: 'hand', public: false };
+      }
       const tokenHash = await sha256Hex(token);
       for (let tries = 0; tries < 5; tries++) {
         const code = newCode();
@@ -64,7 +75,9 @@ export default {
       const pid = String(body.pid || '');
       const token = String(body.token || '');
       if (!/^[a-z0-9]{8,40}$/.test(pid) || token.length < 20) return json({ error: 'bad identity' }, 400);
-      if (!env.DEV && !(await whois(env, pid, token))) return json({ error: 'Sign in to make a tournament. It is free: just your email.' }, 403);
+      const who = await whois(env, pid, token);
+      if (!env.DEV && !who) return json({ error: 'Sign in to make a tournament. It is free: just your email.' }, 403);
+      if (!isAdmin() && !who?.organizer && !env.DEV) return json({ error: 'Only the organizer can start tournaments right now.' }, 403);
       const tokenHash = await sha256Hex(token);
       for (let tries = 0; tries < 5; tries++) {
         const code = newCode();
@@ -111,11 +124,11 @@ export default {
       return res;
     }
 
-    const isAdmin = () => {
-      const key = request.headers.get('x-admin-key') || '';
-      return !!env.ADMIN_KEY && key.length >= 20 && timingSafe(key, env.ADMIN_KEY);
-    };
     if (path.startsWith('/api/admin/') && !isAdmin()) return json({ error: 'Not allowed' }, 403);
+
+    if (path === '/api/admin/organizer' && request.method === 'POST') {
+      return env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/organizer', { method: 'POST', body: await request.text() });
+    }
 
     if (path === '/api/admin/sponsored' && request.method === 'POST') {
       // A sponsored big tournament. The admin's own device is its host (can start it early or pause it).

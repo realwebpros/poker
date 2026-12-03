@@ -179,7 +179,7 @@ async function pruneRecent() {
   store.set('recent', store.get('recent', []).filter((r) => !gone.includes(r.code)));
   for (const c of gone) app.querySelector(`#recent [href$="/${c}"]`)?.remove();
   const el = app.querySelector('#recent');
-  if (el && !el.querySelector('.list-item')) el.innerHTML = '<div class="empty">Tables you make or join show up here.</div>';
+  if (el && !el.querySelector('.list-item')) el.innerHTML = '<div class="empty">Tables you join show up here.</div>';
 }
 function remember(code, name, kind = 't') {
   const list = store.get('recent', []).filter((r) => r.code !== code);
@@ -211,7 +211,10 @@ function cardHTML(c, extra = '') {
   const r = RANKS[c >> 2], s = SUITS[c & 3];
   return `<span class="c ${s === 'h' || s === 'd' ? 'red' : ''} ${extra}"><span class="r">${r === 'T' ? '10' : r}</span><span class="s">${SUIT_SYMBOL[s]}</span></span>`;
 }
+// The admin's device (it opened the /admin link) carries the key; only it may start tables and tournaments.
+const adminKey = () => { try { return localStorage.getItem('sd.admin') || ''; } catch { return ''; } };
 async function api(path, opts) {
+  if (opts && adminKey()) opts = { ...opts, headers: { ...(opts.headers || {}), 'x-admin-key': adminKey() } };
   const r = await fetch(path, opts);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Something went wrong');
@@ -283,9 +286,9 @@ function renderHome() {
     <div class="card-panel">
       <label class="field"><span>Your name at the table</span>
         <input class="input" id="name" maxlength="20" placeholder="e.g. Scott" value="${esc(getName())}" autocomplete="nickname"></label>
-      <div class="row">
+      ${adminKey() || member()?.organizer ? `<div class="row">
         <button class="btn primary" id="new" style="flex:1">${icon('plus')} New table</button>
-      </div>
+      </div>` : ''}
       <button class="btn ghost" id="practice" style="width:100%;margin-top:8px">${icon('bot')} Practice against bots</button>
     </div>
 
@@ -301,7 +304,7 @@ function renderHome() {
       <h2>Your tables</h2>
       <div id="recent">${recent.length ? recent.map((r) => `
         <a class="list-item" href="/${r.kind || 't'}/${r.code}" data-link><span><b>${esc(r.name)}</b><br><span class="small muted">${r.code}${r.kind === 'm' ? ' · tournament' : ''}</span></span><span class="pill">Open</span></a>`).join('')
-        : '<div class="empty">Tables you make or join show up here.</div>'}</div>
+        : '<div class="empty">Tables you join show up here.</div>'}</div>
     </div>
 
     <div class="card-panel">
@@ -321,13 +324,13 @@ function renderHome() {
   refreshMember().then((m) => { if (!m || !m.complete) route(); });
   const nameEl = app.querySelector('#name');
   nameEl.addEventListener('change', () => setName(nameEl.value));
-  app.querySelector('#new').onclick = () => { setName(nameEl.value); newTableSheet(); };
+  const nb = app.querySelector('#new'); if (nb) nb.onclick = () => { setName(nameEl.value); newTableSheet(); };
   app.querySelector('#practice').onclick = async (e) => {
     setName(nameEl.value);
     e.target.disabled = true;
     const settings = { mode: 'cash', name: 'Practice', bb: 20, sb: 10, startStack: 2000, maxSeats: 6, turnSeconds: 60, proofs: 'hand', public: false };
     try {
-      const { code } = await api('/api/tables', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token, settings }) });
+      const { code } = await api('/api/tables', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token, settings, practice: true }) });
       remember(code, 'Practice');
       UI.practice = code; // on arrival: sit me down and fill three seats with bots
       go(`/t/${code}`);

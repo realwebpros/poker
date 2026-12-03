@@ -52,6 +52,10 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
   panel (sponsor, blinds clock, players left, chip leaders, QR); finished = winner + podium + offer. WebSockets only,
   no polling. Links: tourney page TV icon, table menu "Show on a TV". Shots: `tools/shoot-tv.mjs [bots]` (house bots
   play tight: a full run takes well over 5 min) and `tools/shoot-tv-done.mjs CODE` (after `test/mtt.mjs` finishes one).
+- Organizers (12-03): only they start tables and tournaments. A member is one when the admin switches it on in /admin
+  (Members card, `POST /api/admin/organizer` -> Members `/organizer`, `whois().organizer`), or the device carries the
+  admin key (`sd.admin`, sent as x-admin-key by `api()`). Everyone else gets only "Practice against bots" (`practice:true`:
+  the worker forces private practice settings). DEV skips the check so the bot tests still make tables.
 - Admin Close: `/api/admin/close` -> `/admin-close` on the DO (sends `{t:'closed'}`, deletes everything); Lobby keeps an
   `x:CODE` tombstone for an hour so late pings don't re-list it.
 - Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/squaredeal-admin.txt`

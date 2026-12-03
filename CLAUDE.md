@@ -2,7 +2,7 @@
 
 Texas Hold'em PWA for friends: play chips only, cash games, sit-and-go and multi-table ("Big") tournaments, provably fair shuffle.
 This repo is PUBLIC (github.com/realwebpros/poker): no secrets, no personal names or emails in files or commits.
-LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www redirects; squaredeal.sales9745.workers.dev still works, keep `workers_dev: true` or wrangler turns it off when routes exist).
+LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Single Redirect rule; squaredeal.sales9745.workers.dev still works, keep `workers_dev: true` or wrangler turns it off when routes exist).
 
 ## Layout
 - `public/js/shuffle.js` THE shuffle + verifier. Runs on the server AND in the browser. Changing it breaks

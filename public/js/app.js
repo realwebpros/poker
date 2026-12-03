@@ -246,7 +246,8 @@ function newTableSheet() {
 // ======================================================================
 // TABLE
 // ======================================================================
-const UI = { view: store.get('view', 'table'), hist: [], raiseOpen: false, raiseTo: 0, pre: null, sheet: null, chatSeen: 0, seen: new Set(), lastTurnKey: '', popped: new Set() };
+// Default screen: Seated on a phone held upright, the flat Table on a computer. A choice in the menu sticks.
+const UI = { view: store.get('view', innerWidth < innerHeight && innerWidth < 700 ? 'across' : 'table'), hist: [], raiseOpen: false, raiseTo: 0, pre: null, sheet: null, chatSeen: 0, seen: new Set(), lastTurnKey: '', popped: new Set() };
 const FAIR = { checks: new Map(), checkedUpTo: 0, busy: false };
 
 const TABLE = {

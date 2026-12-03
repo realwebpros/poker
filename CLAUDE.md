@@ -24,6 +24,11 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
   everyone pulls the others in one receiving session. Worker proxies `/api/rtc/CODE/{push,pull,renegotiate,close}`
   after `/rtc-check` on the table. Faces are a fixed layer placed next to each seat plate. Test:
   `MEM=1500M chromium-run node tools/shoot-cams.mjs` (two browsers, fake cameras, live site).
+  Spotlight (default): video is sent only on your turn or while holding Talk (T key) via replaceTrack;
+  the mic stays connected but `enabled=false` (an unsent track can't be pulled). Missing pulls retry 8x.
+- Bots never deal by themselves at cash tables (`humanPlaying()`): a bot-only table once ran 93 hands unattended.
+- Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/squaredeal-admin.txt`
+  (never in the repo). Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 ## Fairness flow
 commit sha256(serverSeed) + pick a FUTURE drand quicknet round -> players' phones send seeds -> at that round:

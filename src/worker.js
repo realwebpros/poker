@@ -91,6 +91,12 @@ export default {
       return res;
     }
 
+    if (path === '/api/admin/games') {
+      const key = request.headers.get('x-admin-key') || '';
+      if (!env.ADMIN_KEY || key.length < 20 || !timingSafe(key, env.ADMIN_KEY)) return json({ error: 'Not allowed' }, 403);
+      return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/games');
+    }
+
     if (path === '/api/lobby') {
       const stub = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
       return stub.fetch('https://lobby/list');
@@ -105,6 +111,20 @@ export default {
 export class Lobby extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
+    // Admin registry: one storage row per table or tournament ("g:CODE"), kept 45 days after last use.
+    if (url.pathname === '/seen') {
+      const info = await request.json();
+      const old = await this.ctx.storage.get('g:' + info.id);
+      await this.ctx.storage.put('g:' + info.id, { ...old, ...info, first: old?.first || info.last });
+      return json({ ok: true });
+    }
+    if (url.pathname === '/games') {
+      const rows = [...(await this.ctx.storage.list({ prefix: 'g:' })).values()];
+      const cutoff = Date.now() - 45 * 24 * 3600 * 1000;
+      const stale = rows.filter((r) => r.last < cutoff).map((r) => 'g:' + r.id);
+      if (stale.length) await this.ctx.storage.delete(stale.slice(0, 128));
+      return json({ now: Date.now(), games: rows.filter((r) => r.last >= cutoff).sort((a, b) => b.last - a.last) });
+    }
     const tables = (await this.ctx.storage.get('tables')) || {};
     const now = Date.now();
     if (url.pathname === '/update') {
@@ -163,4 +183,11 @@ async function relay(env, code, op, request) {
   } catch (e) {
     return json({ error: e.message || 'Video relay error' }, 503);
   }
+}
+
+function timingSafe(a, b) {
+  if (a.length !== b.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
 }

@@ -2,6 +2,7 @@
 import { RANKS, SUITS, SUIT_SYMBOL } from './cards.js';
 import { randomHex, verifyHand } from './shuffle.js';
 import { CAMS } from './cams.js';
+import { best } from './evaluator.js';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,6 +30,7 @@ const ICONS = {
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
 };
 const icon = (n) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -283,6 +285,9 @@ const TABLE = {
     try { this.ws.close(); } catch {}
     this.ws = null;
     CAMS.detach();
+    document.querySelector(".fxlayer")?.remove();
+    document.querySelector('.talkbtn')?.remove();
+    UI.logSeen = null;
     if (this.wake) { this.wake.release().catch(() => {}); this.wake = null; }
     document.querySelector('.conn')?.remove();
   },
@@ -355,24 +360,54 @@ const TABLE = {
   },
 
   // Webcams: pull everyone else's, keep my own going only while I have a seat.
+  // Spotlight: a face pops up big while it's that player's turn or while they hold Talk.
   syncCams(prev) {
     const S = this.S;
     if (S.me.seat < 0 && CAMS.camOn) CAMS.stopPush(false);
     if (S.me.seat >= 0 && UI.camBack && !CAMS.camOn) { UI.camBack = false; CAMS.start(); }
+    const h = S.hand;
+    const toAct = h && h.street !== 'done' ? h.toAct : -1;
+    CAMS.setTurn(toAct >= 0 && toAct === S.me.seat);
     // The server forgets my camera if my connection dropped: tell it again.
     const mine = S.me.seat >= 0 ? S.table.seats[S.me.seat] : null;
     if (mine && CAMS.camOn && !mine.cam && prev) CAMS.announce();
-    const cams = S.table.seats.map((x, i) => (x && x.cam ? { seat: i, session: x.cam.session, mic: x.cam.mic, me: x.me } : null)).filter(Boolean);
-    if (CAMS.camOn && S.me.seat >= 0 && !cams.some((c) => c.me)) cams.push({ seat: S.me.seat, session: CAMS.pushSession, mic: CAMS.micOn, me: true });
+    const cams = S.table.seats.map((x, i) => (x && x.cam && !x.me ? {
+      seat: i, session: x.cam.session, talk: x.cam.talk, spot: i === toAct,
+      show: !x.cam.turnOnly || i === toAct || x.cam.talk,
+    } : null)).filter(Boolean);
+    if (CAMS.camOn && S.me.seat >= 0) cams.push({ seat: S.me.seat, session: CAMS.pushSession, me: true, spot: toAct === S.me.seat, show: true });
     CAMS.sync(cams.filter((c) => !c.me));
     CAMS.layout(cams);
+    this.renderTalk();
+  },
+
+  // Hold to talk (and show your face). On a computer, hold the T key.
+  renderTalk() {
+    let b = document.querySelector('.talkbtn');
+    if (!CAMS.camOn || !this.S || this.S.me.seat < 0) { b?.remove(); return; }
+    if (!b) {
+      b = document.createElement('button');
+      b.className = 'talkbtn';
+      b.setAttribute('aria-label', 'Hold to talk');
+      b.innerHTML = `${icon('mic')}<span>Hold to talk</span>`;
+      const on = (e) => { e.preventDefault(); CAMS.talk(true); };
+      const off = () => CAMS.talk(false);
+      b.addEventListener('pointerdown', on);
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, off));
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      document.body.appendChild(b);
+    }
+    b.classList.toggle('on', CAMS.talking);
+    b.hidden = CAMS.openMic;
   },
 
   renderCamButton() {
     const b = app.querySelector('#cam');
-    if (!b) return;
-    b.classList.toggle('on', CAMS.camOn);
-    b.innerHTML = icon('video') + (CAMS.starting ? '<span class="dot"></span>' : '');
+    if (b) {
+      b.classList.toggle('on', CAMS.camOn);
+      b.innerHTML = icon('video') + (CAMS.starting ? '<span class="dot"></span>' : '');
+    }
+    this.renderTalk();
     if (UI.sheet === 'cam') this.camSheet(true);
   },
 
@@ -381,16 +416,19 @@ const TABLE = {
     const seated = S.me.seat >= 0;
     const body = `
       ${CAMS.error ? `<div class="check"><span class="no">!</span><span>${esc(CAMS.error)}</span></div>` : ''}
-      <label class="toggle"><span><b>My camera</b><small>${seated ? 'Your face shows next to your seat, with your mic. Nothing is recorded.' : 'Take a seat to turn on your camera.'}</small></span>
+      <label class="toggle"><span><b>My camera</b><small>${seated ? 'Nothing is recorded.' : 'Take a seat to turn on your camera.'}</small></span>
         <input type="checkbox" class="switch" id="c-cam" ${CAMS.camOn || CAMS.starting ? 'checked' : ''} ${seated ? '' : 'disabled'}></label>
-      <label class="toggle"><span><b>My microphone</b><small>Table talk. Turn it off to listen only.</small></span>
-        <input type="checkbox" class="switch" id="c-mic" ${CAMS.micOn ? 'checked' : ''}></label>
+      <label class="toggle"><span><b>Only show me on my turn</b><small>Your face pops up while you act, or while you hold <b>Talk</b>. Saves data.</small></span>
+        <input type="checkbox" class="switch" id="c-turn" ${CAMS.turnOnly ? 'checked' : ''}></label>
+      <label class="toggle"><span><b>Open mic</b><small>Off: people hear you only while you hold <b>Talk</b> (or the T key).</small></span>
+        <input type="checkbox" class="switch" id="c-mic" ${CAMS.openMic ? 'checked' : ''}></label>
       <label class="toggle"><span><b>Hear the table</b><small>Other players' voices.</small></span>
         <input type="checkbox" class="switch" id="c-snd" ${CAMS.soundOn ? 'checked' : ''}></label>
-      <p class="small muted" style="margin-bottom:0">Video goes only to people at this table, through Cloudflare's video relay. Small video uses little data, but it does use some.</p>`;
+      <p class="small muted" style="margin-bottom:0">Video goes only to people at this table, through Cloudflare's video relay.</p>`;
     const wire = (el) => {
       el.querySelector('#c-cam').onchange = (e) => (e.target.checked ? CAMS.start() : CAMS.stopPush(true));
-      el.querySelector('#c-mic').onchange = (e) => CAMS.setMic(e.target.checked);
+      el.querySelector('#c-turn').onchange = (e) => CAMS.setTurnOnly(e.target.checked);
+      el.querySelector('#c-mic').onchange = (e) => CAMS.setOpenMic(e.target.checked);
       el.querySelector('#c-snd').onchange = (e) => CAMS.setSound(e.target.checked);
     };
     if (refresh) { const el = document.querySelector('.sheet-body'); if (el) { el.innerHTML = body; wire(el); } return; }
@@ -521,10 +559,10 @@ const TABLE = {
       html += '<div class="board">';
       for (let i = 0; i < 5; i++) {
         const c = h.board[i];
-        html += c == null ? '<span class="c slot"></span>' : cardHTML(c, `${fresh(`${h.no}:b${i}:${c}`)} ${winCards.size && !winCards.has(c) ? 'dim' : ''} ${winCards.has(c) ? 'win' : ''}`);
+        html += c == null ? '<span class="c slot"></span>' : cardHTML(c, `${fresh(`${h.no}:b${i}:${c}`)} ${winCards.size && !winCards.has(c) ? 'dim' : ''} ${winCards.has(c) ? 'win' : ''}`).replace('<span class="c', `<span style="animation-delay:${i < 3 ? i * 160 : 0}ms" class="c`);
       }
       html += '</div>';
-      if (live) html += `<div class="pot">Pot ${fmt(h.pot)}</div>`;
+      if (live) html += `<div class="pot">Pot ${fmt(h.pot)}</div><div class="ticker">${this.tickerText(h)}</div>`;
       else if (h.result) html += `<div class="result">${this.resultText(h)}</div>`;
     }
     const waiting = this.waitingText();
@@ -550,8 +588,10 @@ const TABLE = {
       if (!live && winners.has(i)) cls.push('winner');
       let cards = '';
       if (hp) {
-        if (hp.hole) cards = hp.hole.map((c, k) => cardHTML(c, `${fresh(`${h.no}:h${i}:${k}:${c}`)} ${winCards.size && winners.has(i) && winCards.has(c) ? 'win' : ''}`)).join('');
-        else if (!hp.folded) cards = cardHTML(null, fresh(`${h.no}:h${i}:back`)) + cardHTML(null);
+        const order = h.dealOrder ? h.dealOrder.indexOf(i) : 0;
+        const delay = (k) => `style="animation-delay:${(k * (h.dealOrder?.length || 6) + order) * 70}ms"`;
+        if (hp.hole) cards = hp.hole.map((c, k) => cardHTML(c, `${fresh(`${h.no}:h${i}:${k}:${c}`)} ${winCards.size && winners.has(i) && winCards.has(c) ? 'win' : ''}`).replace('<span class="c', `<span ${delay(k)} class="c`)).join('');
+        else if (!hp.folded) cards = cardHTML(null, fresh(`${h.no}:h${i}:back`)).replace('<span class="c', `<span ${delay(0)} class="c`) + cardHTML(null, fresh(`${h.no}:h${i}:back2`)).replace('<span class="c', `<span ${delay(1)} class="c`);
       }
       let tagline = '';
       if (s.place && st().mode !== 'cash') tagline = s.place === 1 ? 'Winner' : `Out · ${ordinal(s.place)}`;
@@ -576,7 +616,7 @@ const TABLE = {
       html += `<div class="${cls.join(' ')}" style="left:${p.x}%;top:${p.y}%" data-seat="${i}">
         <div class="cards">${cards}</div>
         <div class="plate"><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}${s.bot ? ' <span class="bottag">bot</span>' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline">${tagline}</div>` : ''}${timer}</div>
-        ${extra.join('')}</div>`;
+        ${extra.join('')}${s.me && hp && hp.hole && live && !hp.folded ? `<div class="myhand">${esc(myHandName(hp.hole, h.board))}</div>` : ''}</div>`;
       if (hp && live && hp.committed > 0) {
         const b = pos(i, 31, 30);
         html += `<div class="bet" style="left:${b.x}%;top:${b.y}%"><span class="chip"></span>${fmt(hp.committed)}</div>`;
@@ -598,6 +638,7 @@ const TABLE = {
       requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = `transform ${left}ms linear`; el.style.transform = 'scaleX(0)'; }));
     });
     stage.querySelectorAll('[data-sit]').forEach((b) => (b.onclick = () => this.sit(Number(b.dataset.sit))));
+    this.actionFx(h);
     // chat bubbles over seats
     const recentChat = S.chat.filter((m) => Date.now() + this.offset - m.at < 5000 && !UI.popped.has(m.at + m.pid));
     for (const m of recentChat) {
@@ -612,6 +653,48 @@ const TABLE = {
       stage.querySelector('.felt').appendChild(b);
       setTimeout(() => b.remove(), 4500);
     }
+  },
+
+  // Plain words for the last few moves of this betting round, in order.
+  tickerText(h) {
+    const name = (s) => esc(h.names[s]?.name || 'Seat ' + (Number(s) + 1));
+    const moves = h.last.filter((l) => ['fold', 'check', 'call', 'bet', 'raise'].includes(l.type) && l.street === h.street).slice(-3);
+    if (!moves.length) return h.street === 'preflop' ? '' : `${h.street[0].toUpperCase() + h.street.slice(1)} is out`;
+    return moves.map((l) => `${name(l.seat)} ${actionWords(l).toLowerCase()}`).join(' · ');
+  },
+
+  // New moves since the last update: a label pops over each player, one after another,
+  // and folded cards slide into the middle. Drawn on a layer that survives re-renders.
+  actionFx(h) {
+    let layer = document.querySelector('.fxlayer');
+    if (!layer) { layer = document.createElement('div'); layer.className = 'fxlayer'; document.body.appendChild(layer); }
+    if (!h) return;
+    const seen = UI.logSeen && UI.logSeen.no === h.no ? UI.logSeen.len : null;
+    UI.logSeen = { no: h.no, len: h.logLen };
+    if (seen == null || h.logLen <= seen) return;
+    const fresh = h.last.slice(-Math.min(h.logLen - seen, h.last.length)).filter((l) => ['fold', 'check', 'call', 'bet', 'raise'].includes(l.type));
+    const felt = document.querySelector('#stage .felt')?.getBoundingClientRect();
+    fresh.forEach((l, k) => {
+      const plate = document.querySelector(`#stage .seat[data-seat="${l.seat}"] .plate`);
+      if (!plate) return;
+      const r = plate.getBoundingClientRect();
+      const delay = k * 420;
+      const pop = document.createElement('div');
+      pop.className = `actpop ${l.type === 'fold' ? 'fold' : l.type === 'bet' || l.type === 'raise' ? 'raise' : 'call'}`;
+      pop.textContent = actionWords(l);
+      pop.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top - 6}px;animation-delay:${delay}ms`;
+      layer.appendChild(pop);
+      setTimeout(() => pop.remove(), 2200 + delay);
+      if (l.type === 'fold' && felt) {
+        for (let c = 0; c < 2; c++) {
+          const card = document.createElement('div');
+          card.className = 'muck';
+          card.style.cssText = `left:${r.left + r.width / 2 - 14 + c * 6}px;top:${r.top - 30}px;animation-delay:${delay}ms;--dx:${felt.left + felt.width / 2 - r.left - r.width / 2}px;--dy:${felt.top + felt.height / 2 - r.top + 30}px`;
+          layer.appendChild(card);
+          setTimeout(() => card.remove(), 900 + delay);
+        }
+      }
+    });
   },
 
   waitingText() {
@@ -1049,6 +1132,23 @@ const TOURNEY = {
 };
 
 const st = () => TABLE.S.table.settings;
+function actionWords(l) {
+  if (l.type === 'fold') return 'Folds';
+  if (l.type === 'check') return 'Checks';
+  if (l.type === 'call') return l.allIn ? `Calls ${fmt(l.amount)}, all in` : `Calls ${fmt(l.amount)}`;
+  if (l.type === 'bet') return l.allIn ? `All in ${fmt(l.to)}` : `Bets ${fmt(l.to)}`;
+  if (l.type === 'raise') return l.allIn ? `All in ${fmt(l.to)}` : `Raises to ${fmt(l.to)}`;
+  return '';
+}
+const RANK_WORD = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
+const RANK_WORDS = ['Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Sevens', 'Eights', 'Nines', 'Tens', 'Jacks', 'Queens', 'Kings', 'Aces'];
+// What I'm holding, in words: "Pocket Kings", "Ace King suited", or the best hand with the board.
+function myHandName(hole, board) {
+  if (board.length >= 3) return best([...hole, ...board]).name;
+  const [a, b] = hole.map((c) => c >> 2).sort((x, y) => y - x);
+  if (a === b) return `Pocket ${RANK_WORDS[a]}`;
+  return `${RANK_WORD[a]} ${RANK_WORD[b]}${(hole[0] & 3) === (hole[1] & 3) ? ' suited' : ''}`;
+}
 const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
 
 let resizeT;
@@ -1058,6 +1158,10 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && TOURNEY.code && TOURNEY.ws && TOURNEY.ws.readyState > 1 && !TOURNEY.closing) TOURNEY.connect();
   if (!document.hidden && TABLE.S && TABLE.S.me.seat >= 0) TABLE.keepAwake();
 });
+
+// Hold T to talk on a computer (not while typing in a box).
+document.addEventListener('keydown', (e) => { if (e.key === 't' && !e.repeat && !e.target.closest('input,textarea') && CAMS.camOn) CAMS.talk(true); });
+document.addEventListener('keyup', (e) => { if (e.key === 't') CAMS.talk(false); });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 route();

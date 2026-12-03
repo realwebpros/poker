@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin · Square Deal</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .adm { max-width: 860px; margin: 0 auto; padding: 22px 16px 60px; }
+  .adm .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .adm .stat { background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .adm .stat span { display: block; font-size: 12px; color: var(--ink-2); font-weight: 600; }
+  .adm .stat b { font-size: 24px; letter-spacing: -.02em; }
+  .adm .grow { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--line); align-items: center; }
+  .adm .grow:first-of-type { border-top: 0; }
+  .adm .grow .meta { font-size: 13px; color: var(--ink-2); }
+  .adm .live { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; margin-right: 6px; box-shadow: 0 0 0 3px var(--accent-soft); }
+  .adm .acts { display: flex; gap: 6px; }
+  @media (max-width: 560px) { .adm .stats { grid-template-columns: repeat(2, 1fr); } .adm .grow { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="adm">
+  <div class="row" style="justify-content:space-between;margin-bottom:14px">
+    <div class="brand" style="margin:0"><a href="/" style="text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><span class="mark">♠</span>Admin</a></div>
+    <button class="btn small" id="refresh">Refresh</button>
+  </div>
+  <div id="out"><div class="card-panel">Loading…</div></div>
+</div>
+<script type="module">
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The key arrives once in the link (#key=...), then lives only on this device.
+const m = location.hash.match(/key=([A-Za-z0-9_-]+)/);
+if (m) { localStorage.setItem('sd.admin', m[1]); history.replaceState({}, '', '/admin'); }
+const key = localStorage.getItem('sd.admin') || '';
+const ago = (ms) => { const m = Math.round(ms / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const MODE = { cash: 'Cash game', tourney: 'Tournament', mtt: 'Big tournament' };
+
+async function load() {
+  const r = await fetch('/api/admin/games', { headers: { 'x-admin-key': key } });
+  if (!r.ok) { $('#out').innerHTML = '<div class="card-panel"><h2>Not allowed</h2><p class="muted">Open the admin link with the key once on this device.</p></div>'; return; }
+  const { now, games } = await r.json();
+  const LIVE = 10 * 60000;
+  const tables = games.filter((g) => g.kind === 'table' && !g.tourney);
+  const live = games.filter((g) => now - g.last < LIVE && (g.kind === 'tourney' ? g.status !== 'finished' : g.online > 0));
+  const dayAgo = now - 24 * 3600000;
+  const people = live.reduce((a, g) => a + (g.kind === 'table' ? g.online : 0), 0);
+  const hands = games.filter((g) => g.kind === 'table').reduce((a, g) => a + (g.hands || 0), 0);
+  const row = (g) => {
+    const isLive = live.includes(g);
+    const who = g.kind === 'tourney'
+      ? `${g.humans} people${g.bots ? ` + ${g.bots} bots` : ''} · ${g.status === 'finished' ? `won by ${esc(g.winner || '?')}` : g.status === 'waiting' ? 'signing up' : `${g.left} left on ${g.tables} table${g.tables === 1 ? '' : 's'}`}`
+      : `${g.humans} ${g.humans === 1 ? 'person' : 'people'}${g.bots ? ` + ${g.bots} bot${g.bots === 1 ? '' : 's'}` : ''}${isLive ? ` · ${g.online} online` : ''}${g.watching ? ` · ${g.watching} watching` : ''} · ${g.hands} hands · blinds ${esc(g.blinds)}`;
+    const open = g.kind === 'tourney' ? `/m/${g.id}` : `/t/${g.id}`;
+    return `<div class="grow"><div><b>${isLive ? '<span class="live"></span>' : ''}${esc(g.name)}</b> <span class="small muted">${g.id} · ${MODE[g.mode] || g.mode}</span>
+      <div class="meta">${who} · ${isLive ? 'playing now' : `last played ${ago(now - g.last)}`}</div></div>
+      <div class="acts"><a class="btn small" href="${open}" target="_blank">${g.kind === 'tourney' ? 'Open' : 'Watch'}</a>${g.kind === 'table' ? `<a class="btn small ghost" href="/verify?t=${g.id}" target="_blank">Hands</a>` : ''}</div></div>`;
+  };
+  const rest = games.filter((g) => !live.includes(g) && !(g.kind === 'table' && g.tourney));
+  $('#out').innerHTML = `
+    <div class="stats">
+      <div class="stat"><span>Playing now</span><b>${people}</b></div>
+      <div class="stat"><span>Live games</span><b>${live.filter((g) => !g.tourney).length}</b></div>
+      <div class="stat"><span>Games, last 24 h</span><b>${games.filter((g) => g.last > dayAgo && !g.tourney).length}</b></div>
+      <div class="stat"><span>Hands, 45 days</span><b>${hands.toLocaleString()}</b></div>
+    </div>
+    <div class="card-panel"><h2>Playing now</h2>${live.filter((g) => !g.tourney).map(row).join('') || '<div class="empty">Nobody is playing right now.</div>'}</div>
+    <div class="card-panel"><h2>Earlier</h2>${rest.slice(0, 200).map(row).join('') || '<div class="empty">No games yet.</div>'}</div>
+    <p class="small muted">Watching a table shows what any watcher sees: nobody's hidden cards. Tables count as live when someone (not a bot) is connected in the last 10 minutes. ${tables.length} tables and ${games.filter((g) => g.kind === 'tourney').length} big tournaments in the last 45 days.</p>`;
+}
+$('#refresh').onclick = load;
+load();
+setInterval(() => { if (!document.hidden) load(); }, 30000); // only while the admin page is open and visible
+</script>
+</body>
+</html>

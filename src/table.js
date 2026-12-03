@@ -237,7 +237,7 @@ export class Table extends DurableObject {
       case 'cam': {
         if (!seat) return;
         const session = typeof msg.session === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(msg.session) ? msg.session : null;
-        seat.cam = msg.on && session ? { session, mic: msg.mic !== false } : null;
+        seat.cam = msg.on && session ? { session, turnOnly: msg.turnOnly !== false, talk: !!msg.talk, openMic: !!msg.openMic } : null;
         break;
       }
 
@@ -685,7 +685,7 @@ export class Table extends DurableObject {
         no: h.no, button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, street: h.street, board: h.board,
         pot: pot(h), currentBet: h.currentBet, toAct: h.toAct, deadline: T.deadline, players,
         result: h.result && { pots: h.result.pots, won: h.result.won, hands: h.result.hands, byFold: h.result.byFold },
-        last: h.log.slice(-12), blinds: h.blinds, names: h.names,
+        last: h.log.slice(-12), logLen: h.log.length, dealOrder: h.dealOrder, blinds: h.blinds, names: h.names,
         commit: h.proof.commit, drandRound: h.proof.drandRound, drandOk: !!h.proof.drand,
         mySeedIn: !!h.proof.clientSeeds[pid],
       };
@@ -728,6 +728,27 @@ export class Table extends DurableObject {
       try { ws.send(JSON.stringify(this.view(pid, connected))); } catch {}
     }
     this.lobbyUpdate();
+    this.registryUpdate(connected);
+  }
+
+  // The admin list of every table. Sent when who is playing changes, or at most once a minute otherwise.
+  registryUpdate(connected) {
+    const T = this.T;
+    if (!this.env.LOBBY) return;
+    const seated = T.seats.filter(Boolean);
+    const info = {
+      id: T.id, kind: 'table', name: T.settings.name, mode: T.settings.mode, status: T.status,
+      humans: seated.filter((x) => !x.bot).length, bots: seated.filter((x) => x.bot).length,
+      online: seated.filter((x) => !x.bot && connected.has(x.pid)).length, watching: Math.max(0, connected.size - seated.filter((x) => connected.has(x.pid)).length),
+      hands: T.handNo, created: T.created, blinds: `${T.settings.sb}/${T.settings.bb}`, tourney: T.mtt ? T.mtt.code : null,
+    };
+    const key = JSON.stringify({ ...info, hands: 0 });
+    const now = Date.now();
+    if (key === this.lastReg && now - (this.lastRegAt || 0) < 60000) return;
+    this.lastReg = key;
+    this.lastRegAt = now;
+    const stub = this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby'));
+    stub.fetch('https://lobby/seen', { method: 'POST', body: JSON.stringify({ ...info, last: now }) }).catch(() => {});
   }
 
   lobbyUpdate() {

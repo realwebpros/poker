@@ -377,6 +377,24 @@ export class Tourney extends DurableObject {
       try { ws.send(JSON.stringify(this.view(pid))); } catch {}
     }
     this.lobbyUpdate();
+    this.registryUpdate();
+  }
+
+  registryUpdate() {
+    const M = this.M;
+    if (!this.env.LOBBY) return;
+    const players = Object.values(M.players);
+    const info = {
+      id: M.id, kind: 'tourney', name: M.settings.name, mode: 'mtt', status: M.status,
+      humans: players.filter((p) => !p.bot).length, bots: players.filter((p) => p.bot).length,
+      left: players.filter((p) => !p.place).length, tables: this.liveTables().length, created: M.created,
+      winner: M.places.find((p) => p.place === 1)?.name || null,
+    };
+    const key = JSON.stringify(info);
+    if (key === this.lastReg && Date.now() - (this.lastRegAt || 0) < 60000) return;
+    this.lastReg = key;
+    this.lastRegAt = Date.now();
+    this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby')).fetch('https://lobby/seen', { method: 'POST', body: JSON.stringify({ ...info, last: Date.now() }) }).catch(() => {});
   }
 
   lobbyUpdate() {

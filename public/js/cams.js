@@ -1,5 +1,7 @@
 // Table webcams: each seated player's phone sends one small video (and their mic) to Cloudflare's
-// video relay; everyone at the table pulls the others. Nothing is recorded. The relay's secret stays on
+// video relay; everyone at the table pulls the others. Nothing is recorded.
+// Spotlight: by default a camera sends only while it is that player's turn, and the mic only while
+// they hold Talk (which also shows their face). Nothing is sent otherwise, so nothing is paid for. The relay's secret stays on
 // our server: the phone talks to it only through /api/rtc/<table>/...
 const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const VIDEO = { width: { ideal: 240 }, height: { ideal: 240 }, frameRate: { max: 15 }, facingMode: 'user' };
@@ -7,7 +9,9 @@ const MAX_BITRATE = 160000;
 
 export const CAMS = {
   code: null, ident: null, send: null,
-  local: null, pushPc: null, pushSession: null, camOn: false, micOn: true, starting: false,
+  local: null, pushPc: null, pushSession: null, camOn: false, starting: false,
+  turnOnly: localStorage.getItem('sd.camAlways') !== '1', openMic: false, talking: false, myTurn: false,
+  vSender: null, aSender: null, vTrack: null, aTrack: null, sending: { v: null, a: null },
   soundOn: true, pullPc: null, pullSession: null, pulled: new Map(), midTo: new Map(), streams: new Map(),
   queue: Promise.resolve(), layer: null, error: null, onChange: () => {},
 
@@ -46,11 +50,15 @@ export const CAMS = {
     this.onChange();
     try {
       this.local = await navigator.mediaDevices.getUserMedia({ video: VIDEO, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      this.local.getAudioTracks().forEach((t) => (t.enabled = this.micOn));
       const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
       this.pushPc = pc;
       const tx = this.local.getTracks().map((track) => pc.addTransceiver(track, { direction: 'sendonly' }));
       const vsender = tx.find((t) => t.sender.track.kind === 'video')?.sender;
+      this.vSender = vsender || null;
+      this.aSender = tx.find((t) => t.sender.track.kind === 'audio')?.sender || null;
+      this.vTrack = this.local.getVideoTracks()[0] || null;
+      this.aTrack = this.local.getAudioTracks()[0] || null;
+      this.sending = { v: true, a: true };
       await pc.setLocalDescription(await pc.createOffer());
       const tracks = tx.map((t) => ({ location: 'local', mid: t.mid, trackName: t.sender.track.kind }));
       const r = await this.rtc('push', { sdp: pc.localDescription.sdp, tracks });
@@ -64,6 +72,7 @@ export const CAMS = {
       await waitConnected(pc);
       pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' && this.pushPc === pc) this.restart(); });
       this.camOn = true;
+      this.apply();
       this.announce();
     } catch (e) {
       this.stopPush(true);
@@ -78,29 +87,60 @@ export const CAMS = {
   async restart() { this.stopPush(false); await this.start(); },
 
   announce() {
-    if (this.send) this.send({ t: 'cam', on: this.camOn, session: this.pushSession, mic: this.micOn });
+    if (this.send) this.send({ t: 'cam', on: this.camOn, session: this.pushSession, turnOnly: this.turnOnly, talk: this.talking, openMic: this.openMic });
+  },
+
+  get videoLive() { return this.camOn && (!this.turnOnly || this.myTurn || this.talking); },
+  get audioLive() { return this.camOn && (this.openMic || this.talking); },
+
+  // Send or stop sending each track without hanging up (no new connection needed).
+  apply() {
+    const v = this.videoLive, a = this.audioLive;
+    if (this.vSender && this.sending.v !== v) { this.sending.v = v; this.vSender.replaceTrack(v ? this.vTrack : null).catch(() => {}); }
+    // The mic stays connected but silent (almost no data), so others can pick it up the moment you talk.
+    if (this.aTrack) this.aTrack.enabled = a;
+    this.layout();
+  },
+
+  setTurn(on) { if (this.myTurn !== on) { this.myTurn = on; this.apply(); } },
+
+  talk(on) {
+    if (!this.camOn || this.talking === on) return;
+    this.talking = on;
+    this.apply();
+    this.announce();
+    this.onChange();
+  },
+
+  setTurnOnly(on) {
+    this.turnOnly = on;
+    localStorage.setItem('sd.camAlways', on ? '0' : '1');
+    this.apply();
+    if (this.camOn) this.announce();
+    this.onChange();
   },
 
   stopPush(tell = true) {
     const was = this.camOn;
     this.local?.getTracks().forEach((t) => t.stop());
     try { this.pushPc?.close(); } catch {}
-    this.local = null; this.pushPc = null; this.pushSession = null; this.camOn = false;
+    this.local = null; this.pushPc = null; this.pushSession = null; this.camOn = false; this.talking = false;
+    this.vSender = this.aSender = this.vTrack = this.aTrack = null;
     if (tell && was && this.send) this.send({ t: 'cam', on: false });
     this.onChange();
     this.layout();
   },
 
-  setMic(on) {
-    this.micOn = on;
-    this.local?.getAudioTracks().forEach((t) => (t.enabled = on));
+  setOpenMic(on) {
+    this.openMic = on;
+    this.apply();
     if (this.camOn) this.announce();
     this.onChange();
   },
 
   setSound(on) {
     this.soundOn = on;
-    this.layer?.querySelectorAll('video[data-remote]').forEach((v) => { v.muted = !on; if (on) v.play().catch(() => {}); });
+    this.layer?.querySelectorAll('audio').forEach((a) => { a.muted = !on; if (on) a.play().catch(() => {}); });
     this.onChange();
   },
 
@@ -115,10 +155,12 @@ export const CAMS = {
 
   async syncNow() {
     const want = this.wanted || new Map();
-    const gone = [...this.pulled.keys()].filter((s) => !want.has(s));
+    const gone = [...this.pulled.keys()].filter((k) => !want.has(k.split('|')[0]));
     if (gone.length) this.resetPull();
-    const add = [...want.keys()].filter((s) => !this.pulled.has(s));
-    if (!add.length || !this.code) return;
+    // Each camera has two tracks; pull whichever we don't have yet.
+    const missing = [];
+    for (const [s] of want) for (const kind of ['video', 'audio']) if (!this.pulled.has(`${s}|${kind}`)) missing.push({ location: 'remote', sessionId: s, trackName: kind });
+    if (!missing.length || !this.code) return;
     if (!this.pullPc) {
       const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
       this.pullPc = pc;
@@ -128,13 +170,14 @@ export const CAMS = {
         let ms = this.streams.get(who);
         if (!ms) { ms = new MediaStream(); this.streams.set(who, ms); }
         ms.addTrack(ev.track);
+        if (ev.track.kind === 'audio') this.attachAudio(who, ev.track);
         this.layout();
       };
       pc.addEventListener('connectionstatechange', () => {
         if (pc.connectionState === 'failed' && this.pullPc === pc) { this.resetPull(); this.sync([...(this.wanted || new Map()).values()]); }
       });
     }
-    const tracks = add.flatMap((s) => [{ location: 'remote', sessionId: s, trackName: 'video' }, { location: 'remote', sessionId: s, trackName: 'audio' }]);
+    const tracks = missing;
     let r;
     try {
       r = await this.rtc('pull', { sessionId: this.pullSession, tracks });
@@ -143,12 +186,18 @@ export const CAMS = {
       return;
     }
     this.pullSession = r.sessionId;
+    let failed = 0;
     (r.tracks || []).forEach((t, i) => {
-      if (t.errorCode || !t.mid) return;
+      if (t.errorCode || !t.mid) { failed++; return; }
       const who = t.sessionId || tracks[i].sessionId;
       this.midTo.set(t.mid, who);
-      this.pulled.set(who, true);
+      this.pulled.set(`${who}|${t.trackName || tracks[i].trackName}`, true);
     });
+    // A track that has not started flowing yet cannot be pulled: try again shortly, a few times.
+    if (failed) {
+      this.retries = (this.retries || 0) + 1;
+      if (this.retries <= 8) setTimeout(() => this.sync([...(this.wanted || new Map()).values()]), 1500);
+    } else this.retries = 0;
     if (r.requiresImmediateRenegotiation && r.sessionDescription) {
       const pc = this.pullPc;
       await pc.setRemoteDescription(r.sessionDescription);
@@ -157,7 +206,17 @@ export const CAMS = {
     }
   },
 
+  // Voices play from their own hidden element, so you hear someone even while their face is hidden.
+  attachAudio(who, track) {
+    let el = this.layer?.querySelector(`audio[data-who="${who}"]`);
+    if (!el) { el = document.createElement('audio'); el.dataset.who = who; el.autoplay = true; this.layer?.appendChild(el); }
+    el.srcObject = new MediaStream([track]);
+    el.muted = !this.soundOn;
+    el.play().catch(() => {});
+  },
+
   resetPull() {
+    this.layer?.querySelectorAll('audio').forEach((a) => a.remove());
     try { this.pullPc?.close(); } catch {}
     this.pullPc = null; this.pullSession = null;
     this.pulled.clear(); this.midTo.clear(); this.streams.clear();
@@ -165,7 +224,7 @@ export const CAMS = {
   },
 
   // ---------- drawing: a round face next to each seat's name plate ----------
-  // cams: [{ seat, session, mic, me }]
+  // cams: [{ seat, session, me, show, spot, talk }]
   layout(cams) {
     if (cams) this.lastCams = cams;
     const list = this.lastCams || [];
@@ -173,7 +232,7 @@ export const CAMS = {
     if (!layer) return;
     const keep = new Set();
     for (const c of list) {
-      const stream = c.me ? (this.camOn ? this.local : null) : this.streams.get(c.session);
+      const stream = c.me ? (this.videoLive ? this.local : null) : (c.show ? this.streams.get(c.session) : null);
       const plate = document.querySelector(`#stage .seat[data-seat="${c.seat}"] .plate`);
       if (!stream || !plate) continue;
       const key = c.me ? 'me' : c.session;
@@ -184,19 +243,24 @@ export const CAMS = {
         tile.className = 'camtile' + (c.me ? ' me' : '');
         tile.dataset.key = key;
         if (!c.me) tile.dataset.remoteTile = '1';
-        tile.innerHTML = `<video autoplay playsinline ${c.me ? 'muted' : 'data-remote'}></video><span class="micoff" hidden></span>`;
+        tile.innerHTML = '<video autoplay playsinline muted></video>';
         layer.appendChild(tile);
       }
       const v = tile.querySelector('video');
-      if (v.srcObject !== stream) { v.srcObject = stream; if (!c.me) v.muted = !this.soundOn; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); }
-      tile.querySelector('.micoff').hidden = c.mic !== false;
+      if (v.srcObject !== stream) { v.srcObject = stream; v.muted = true; v.play().catch(() => {}); }
+      const talking = c.me ? this.talking : c.talk;
+      tile.classList.toggle('talk', !!talking);
+      tile.classList.toggle('spot', !!c.spot);
       const r = plate.getBoundingClientRect();
-      const size = Math.round(Math.max(44, Math.min(72, innerWidth / 9)));
+      const size = Math.round(Math.max(44, Math.min(72, innerWidth / 9)) * (c.spot || talking ? 1.6 : 1));
       let left = r.left - size + 12;
       if (left < 4) left = r.right - 12;
       tile.style.cssText = `width:${size}px;height:${size}px;left:${left}px;top:${r.top + r.height / 2 - size / 2}px`;
     }
     layer.querySelectorAll('.camtile').forEach((t) => { if (!keep.has(t.dataset.key)) t.remove(); });
+    // A player whose camera went away entirely: drop their voice too.
+    const pulledNow = new Set(this.streams.keys());
+    layer.querySelectorAll('audio').forEach((a) => { if (!pulledNow.has(a.dataset.who)) a.remove(); });
   },
 };
 

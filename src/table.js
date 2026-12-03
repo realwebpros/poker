@@ -53,6 +53,8 @@ export class Table extends DurableObject {
     this.T = null;
     this.dealing = false;
     ctx.blockConcurrencyWhile(async () => { this.T = (await ctx.storage.get('T')) || null; });
+    // Phones send "ping" every 25 s to keep the connection open; answered without waking the table up.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   // ---------- HTTP (from the Worker) ----------

@@ -1,8 +1,8 @@
-# Square Deal (working name)
+# Abe’s Den (was Square Deal)
 
 Texas Hold'em PWA for friends: play chips only, cash games, sit-and-go and multi-table ("Big") tournaments, provably fair shuffle.
 This repo is PUBLIC (github.com/realwebpros/poker): no secrets, no personal names or emails in files or commits.
-LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Single Redirect rule; squaredeal.sales9745.workers.dev still works, keep `workers_dev: true` or wrangler turns it off when routes exist).
+Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` makes icons + og.png). LIVE at https://abesden.com (www 301s via a zone redirect rule; Worker assets are served before the Worker runs, so redirects must be zone rules) and still https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Single Redirect rule; squaredeal.sales9745.workers.dev still works, keep `workers_dev: true` or wrangler turns it off when routes exist).
 
 ## Layout
 - `public/js/shuffle.js` THE shuffle + verifier. Runs on the server AND in the browser. Changing it breaks
@@ -58,7 +58,7 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
   the worker forces private practice settings). DEV skips the check so the bot tests still make tables.
 - Admin Close: `/api/admin/close` -> `/admin-close` on the DO (sends `{t:'closed'}`, deletes everything); Lobby keeps an
   `x:CODE` tombstone for an hour so late pings don't re-list it.
-- Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/squaredeal-admin.txt`
+- Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/abesden-admin.txt` (each domain has its own storage: open it once per domain)
   (never in the repo). Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 ## Fairness flow
@@ -74,3 +74,5 @@ Clients only ever receive their own hole cards (bots test checks for leaks).
 - `node test/mtt.mjs <url> [players] [tableSize]` a whole big tournament with bots: places, chips, moves, proofs.
 - `MEM=1300M chromium-run node tools/shoot.mjs <url>` screenshots into tools/shots/. Look at them.
 - `tools/deploy.sh` (stamps ?v= on app.js + style.css, then `wrangler deploy`; compat date must be <= what local workerd supports; 2026-06-20 works).
+
+Never change the `squaredeal/v1|` shuffle message or the Worker name `squaredeal`: old hands verify against it.

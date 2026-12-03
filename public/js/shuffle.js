@@ -1,4 +1,4 @@
-// The Square Deal shuffle. This exact file runs on the server to shuffle and in your browser to check.
+// The Abe’s Den shuffle. This exact file runs on the server to shuffle and in your browser to check.
 //
 // For each hand:
 //   1. Before anything is known, the server picks a secret (serverSeed) and publishes only its

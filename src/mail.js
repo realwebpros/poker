@@ -11,7 +11,7 @@ export async function sendMail(env, { to, subject, text, html, replyTo }) {
   if (!mailReady(env)) throw new Error('Email is not set up yet');
   const host = 'email.us-east-1.amazonaws.com';
   const p = new URLSearchParams({
-    Action: 'SendEmail', Version: '2010-12-01', Source: env.MAIL_FROM || 'Square Deal <noreply@webpros.net>',
+    Action: 'SendEmail', Version: '2010-12-01', Source: env.MAIL_FROM || 'Abe’s Den <noreply@webpros.net>',
     'Destination.ToAddresses.member.1': to, 'Message.Subject.Data': subject, 'Message.Subject.Charset': 'UTF-8',
     'Message.Body.Text.Data': text, 'Message.Body.Text.Charset': 'UTF-8',
   });

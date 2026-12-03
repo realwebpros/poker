@@ -1,4 +1,4 @@
-// Square Deal: routes requests to tables (Durable Objects), the public lobby, and the app files.
+// Abe’s Den: routes requests to tables (Durable Objects), the public lobby, and the app files.
 import { DurableObject } from 'cloudflare:workers';
 import { Table } from './table.js';
 import { Members, whois } from './members.js';
@@ -21,6 +21,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (url.hostname === 'www.abesden.com') return Response.redirect('https://abesden.com' + url.pathname + url.search, 301);
     const isAdmin = () => {
       const key = request.headers.get('x-admin-key') || '';
       return !!env.ADMIN_KEY && key.length >= 20 && timingSafe(key, env.ADMIN_KEY);

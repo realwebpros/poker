@@ -1,4 +1,4 @@
-// Square Deal app: home screen, table screen, fairness checks. No build step, plain modules.
+// Abe’s Den app: home screen, table screen, fairness checks. No build step, plain modules.
 import { RANKS, SUITS, SUIT_SYMBOL } from './cards.js';
 import { randomHex, verifyHand } from './shuffle.js';
 import { CAMS } from './cams.js';
@@ -143,9 +143,9 @@ function profileSheet(after, first = false) {
   });
 }
 function renderProfileGate() {
-  document.title = 'Square Deal';
-  app.innerHTML = `<div class="home gate"><div class="brand"><span class="mark">♠</span>Square Deal</div>
-    <div class="card-panel"><h2>One more step</h2><p class="muted" style="margin-top:0">Tell us a little about you, once. Square Deal is for people 18 and older.</p>
+  document.title = 'Abe’s Den';
+  app.innerHTML = `<div class="home gate"><div class="brand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>
+    <div class="card-panel"><h2>One more step</h2><p class="muted" style="margin-top:0">Tell us a little about you, once. Abe’s Den is for people 18 and older.</p>
     <button class="btn primary" id="gate" style="width:100%">${icon('user')} Finish my profile</button>
     <button class="btn ghost" id="gout" style="width:100%;margin-top:8px">Sign out</button></div></div>`;
   app.querySelector('#gate').onclick = () => profileSheet(route, true);
@@ -222,17 +222,17 @@ async function api(path, opts) {
 }
 async function shareLink(code, name, kind = 't') {
   const url = `${location.origin}/${kind}/${code}`;
-  const text = kind === 'm' ? `Sign up for my poker tournament "${name}" on Square Deal. Code ${code}` : `Join my poker table "${name}" on Square Deal. Code ${code}`;
-  if (navigator.share) { try { await navigator.share({ title: 'Square Deal', text, url }); return; } catch { /* closed */ } }
+  const text = kind === 'm' ? `Sign up for my poker tournament "${name}" on Abe’s Den. Code ${code}` : `Join my poker table "${name}" on Abe’s Den. Code ${code}`;
+  if (navigator.share) { try { await navigator.share({ title: 'Abe’s Den', text, url }); return; } catch { /* closed */ } }
   try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Copy this link', url); }
 }
 
 // ---------- router ----------
 // Everyone signs in (free, email code) before playing or watching.
 function renderGate() {
-  document.title = 'Square Deal';
+  document.title = 'Abe’s Den';
   app.innerHTML = `<div class="home gate">
-    <div class="brand"><span class="mark">♠</span>Square Deal</div>
+    <div class="brand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>
     <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
     <div class="card-panel">
       <h2>Sign in or join</h2>
@@ -274,11 +274,11 @@ const CASH_BLINDS = [[1, 2], [5, 10], [10, 20], [25, 50], [50, 100]];
 const CF = { tableSize: 9, mode: 'cash', bb: 20, stackBB: 100, seats: 9, clock: 30, proofs: 'end', public: false, tStack: 3000, tBB: 20, level: 10 };
 
 function renderHome() {
-  document.title = 'Square Deal';
+  document.title = 'Abe’s Den';
   const recent = store.get('recent', []);
   app.innerHTML = `
   <div class="home">
-    <div class="brand"><span class="mark">♠</span>Square Deal</div>
+    <div class="brand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>
     <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
     <div class="acct" id="acct">${icon('user')}<span>Signed in as <b>${esc(member()?.email || '')}</b></span><button class="linkbtn" id="myacct">Your account</button></div>
     <div id="sponsored"></div>
@@ -730,7 +730,7 @@ const TABLE = {
     this.renderStage();
     this.renderActions();
     if (UI.sheet === 'chat') this.chatSheet(true);
-    document.title = S.hand && S.hand.toAct === S.me.seat && S.hand.street !== 'done' ? '● Your turn · Square Deal' : `${st.name} · Square Deal`;
+    document.title = S.hand && S.hand.toAct === S.me.seat && S.hand.street !== 'done' ? '● Your turn · Abe’s Den' : `${st.name} · Abe’s Den`;
   },
 
   renderFairChip() {
@@ -1471,7 +1471,7 @@ const TOURNEY = {
     const T = S.tourney;
     const set = T.settings;
     const me = S.me;
-    document.title = `${set.name} · Square Deal`;
+    document.title = `${set.name} · Abe’s Den`;
     const total = T.players.length;
     const sp = set.sponsor;
     let main = '';

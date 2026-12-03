@@ -265,7 +265,7 @@ export class Tourney extends DurableObject {
     try {
       if (this.env.CLAIMS_TO) await sendMail(this.env, { to: this.env.CLAIMS_TO, subject: `${sp.test ? '[TEST] ' : ''}Prize claim: ${M.settings.name} · ${c.place === 1 ? '1st' : c.place === 2 ? '2nd' : '3rd'} place`, text: lines.join('\n'), replyTo: c.email });
       await sendMail(this.env, { to: c.email, subject: `We have your prize details · ${M.settings.name}`,
-        text: `Congratulations on finishing in place ${c.place} in ${M.settings.name}!\n\n${sp.charity ? `${sp.name} will give "${c.prize}" to ${c.charity} on your behalf.` : `Prize: ${c.prize}`}\n\nWe will be in touch at this email to arrange it. If the prize is worth $600 or more, we will ask you for a tax form first.\n\nWhat you sent us:\n${lines.slice(4).join('\n')}\n\nSquare Deal · https://wpn.us` });
+        text: `Congratulations on finishing in place ${c.place} in ${M.settings.name}!\n\n${sp.charity ? `${sp.name} will give "${c.prize}" to ${c.charity} on your behalf.` : `Prize: ${c.prize}`}\n\nWe will be in touch at this email to arrange it. If the prize is worth $600 or more, we will ask you for a tax form first.\n\nWhat you sent us:\n${lines.slice(4).join('\n')}\n\nAbe’s Den · https://abesden.com` });
     } catch (e) { console.log('claim mail failed', e.message); }
   }
 

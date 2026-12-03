@@ -1,4 +1,4 @@
-// Square Deal service worker: lets the app open instantly and install as an app.
+// Abe’s Den service worker: lets the app open instantly and install as an app.
 // Everything tries the network first, so a new version shows on the very next load; the cache is only
 // for opening with no connection. (Cache-first once kept a phone on an old version for a whole visit.)
 // Never caches /index.html by name: the host redirects it, and a cached redirect breaks installed iPhone apps.

@@ -112,7 +112,7 @@ const TV = {
   },
 
   sponsorHTML(sp, big = false) {
-    if (!sp) return `<div class="tvbrand"><span class="mark">♠</span>Square Deal</div>`;
+    if (!sp) return `<div class="tvbrand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>`;
     return `<div class="tvsp ${big ? 'big' : ''}">${sp.hasLogo ? `<img src="/api/m/${this.code}/logo" alt="">` : ''}<div><div class="tvlab">Brought to you by</div><div class="tvspn">${H.esc(sp.name)}</div>${sp.adText ? `<div class="tvad">${H.esc(sp.adText)}</div>` : ''}</div></div>`;
   },
 
@@ -224,7 +224,7 @@ export async function openTVHome(helpers) {
   const item = (t) => `<a class="tvpick" href="/tv/${t.id}">${t.sponsor?.hasLogo ? `<img src="/api/m/${t.id}/logo" alt="">` : `<span class="tvpickic">${H.icon(t.sponsor ? 'trophy' : 'users')}</span>`}
     <span><b>${H.esc(t.name)}</b><small>${t.sponsor ? `Sponsored by ${H.esc(t.sponsor.name)} · ${t.players} signed up` : `${t.mode === 'cash' ? 'Cash game' : 'Tournament'} · ${t.players} playing`}</small></span></a>`;
   app().innerHTML = `<div class="tv tvhome">
-    <div class="tvbrand">${H.icon('tv')} Square Deal on this TV</div>
+    <div class="tvbrand">${H.icon('tv')} Abe’s Den on this TV</div>
     <h1>Pick a game to show</h1>
     ${all.length ? `<div class="tvpicks">${[...sponsored, ...all.filter((t) => !t.sponsor)].map(item).join('')}</div>`
       : '<p class="tvsub">No public games are on right now. A private game shows here by its code.</p>'}

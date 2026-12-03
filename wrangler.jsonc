@@ -22,11 +22,13 @@
     { "tag": "v2", "new_sqlite_classes": ["Tourney"] },
     { "tag": "v3", "new_sqlite_classes": ["Members"] }
   ],
-  "vars": { "REALTIME_APP_ID": "be949f3142f47fea7bd4e890e1d5666c", "MAIL_FROM": "Square Deal <noreply@wpn.us>", "CLAIMS_TO": "hello@webpros.net" },
+  "vars": { "REALTIME_APP_ID": "be949f3142f47fea7bd4e890e1d5666c", "MAIL_FROM": "Abe’s Den <noreply@wpn.us>", "CLAIMS_TO": "hello@webpros.net" },
   "workers_dev": true,
   "routes": [
     { "pattern": "wpn.us", "custom_domain": true },
-    { "pattern": "www.wpn.us", "custom_domain": true }
+    { "pattern": "www.wpn.us", "custom_domain": true },
+    { "pattern": "abesden.com", "custom_domain": true },
+    { "pattern": "www.abesden.com", "custom_domain": true }
   ],
   "observability": { "enabled": true }
 }

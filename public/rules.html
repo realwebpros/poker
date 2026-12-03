@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Official rules · Square Deal</title>
+<title>Official rules · Abe’s Den</title>
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="/style.css">
@@ -26,13 +26,13 @@ try {
   const start = sp.startAt ? new Date(sp.startAt).toLocaleString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : 'when the administrator starts it, announced on the tournament page';
   const excl = sp.excluded.length ? `, except residents of ${sp.excluded.map((c) => STATE[c] || c).join(', ')}` : '';
   out.innerHTML = `
-  <div class="brand"><a href="/" style="text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><span class="mark">♠</span>Square Deal</a></div>
+  <div class="brand"><a href="/" style="text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</a></div>
   ${sp.test ? '<p class="testbar">TEST RUN. This tournament is a test; any prizes listed are examples.</p>' : ''}
   <h1 style="letter-spacing:-.02em">Official rules: ${esc(t.name)}</h1>
   <p><b>NO PURCHASE OR PAYMENT OF ANY KIND IS NECESSARY TO ENTER OR WIN. VOID WHERE PROHIBITED.</b> Entry is free. Paying for anything does not improve your chance of winning. Tournament chips are play chips with no value and cannot be bought, sold or exchanged.</p>
 
   <h2>1. Sponsor and administrator</h2>
-  <p>The prizes are provided by <b>${esc(sp.name)}</b> (the "Sponsor"). The tournament is run by Web Pros, a Utah business (the "Administrator"), on Square Deal at wpn.us.</p>
+  <p>The prizes are provided by <b>${esc(sp.name)}</b> (the "Sponsor"). The tournament is run by Web Pros, a Utah business (the "Administrator"), on Abe’s Den at abesden.com.</p>
 
   <h2>2. Who can enter</h2>
   <p>Open to legal residents of the 50 United States and the District of Columbia${esc(excl)}, who are 18 or older (or the age of majority where they live, if higher) when they enter${sp.domain ? `, and who sign in with an email address ending in @${esc(sp.domain)}` : ''}.${sp.private ? ' This tournament is by invitation: it is not listed publicly.' : ''} Employees of the Sponsor and the Administrator, and members of their households, may not enter. One entry per person: one free member account, verified by email. A person found using more than one account is disqualified.</p>
@@ -52,7 +52,7 @@ try {
   <p>Winners are shown a claim form on the tournament page when it ends and must complete it within 7 days. The Administrator will contact winners at the email of their member account. A winner may be asked to sign a statement confirming eligibility. ${sp.charity ? '' : 'A winner of prizes worth $600 or more in a year must provide a tax form (W-9) before the prize is sent, and will receive an IRS Form 1099. Taxes on any prize are the winner\'s responsibility. '}A prize not claimed in time, or a winner who is not eligible, means that prize goes to the next eligible finisher.</p>
 
   <h2>7. Fair play</h2>
-  <p>No cheating: no sharing cards or information with other players, no playing for someone else, no programs or bots playing for you, and no working together with other players. The Administrator may disqualify anyone who breaks these rules or the <a href="/terms">Square Deal terms</a>, and its decisions are final.</p>
+  <p>No cheating: no sharing cards or information with other players, no playing for someone else, no programs or bots playing for you, and no working together with other players. The Administrator may disqualify anyone who breaks these rules or the <a href="/terms">Abe’s Den terms</a>, and its decisions are final.</p>
 
   <h2>8. If something goes wrong</h2>
   <p>If the tournament cannot run as planned because of a technical failure, error or anything else outside the Administrator's control, the Administrator may pause it, restart it, or end it and award prizes based on the standings at that time. A player's own internet connection or device is their responsibility.</p>
@@ -65,7 +65,7 @@ try {
   <p class="muted small">Tournament code ${esc(t.id)}.</p>`;
 } catch (e) {
   if (e.message !== 'none') console.error(e);
-  out.innerHTML = '<h1>No rules found</h1><p>This link does not match a sponsored tournament. <a href="/">Back to Square Deal</a></p>';
+  out.innerHTML = '<h1>No rules found</h1><p>This link does not match a sponsored tournament. <a href="/">Back to Abe’s Den</a></p>';
 }
 </script>
 </body>

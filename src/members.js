@@ -47,7 +47,7 @@ export function cleanProfile(p = {}) {
   };
   if (!out.first || !out.last) return { error: 'Please give your first and last name' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday) || isNaN(Date.parse(birthday)) || ageOn(birthday) > 120) return { error: 'Please give your birthday' };
-  if (ageOn(birthday) < 18) return { error: 'Square Deal is for people 18 and older' };
+  if (ageOn(birthday) < 18) return { error: 'Abe’s Den is for people 18 and older' };
   if (!out.street || !out.city) return { error: 'Please give your mailing address' };
   if (out.country === 'US') {
     if (!US_STATE_CODES.includes(out.state)) return { error: 'Please choose your state' };
@@ -80,9 +80,9 @@ export class Members extends DurableObject {
       }
       await sendMail(this.env, {
         to: email,
-        subject: `${code} is your Square Deal code`,
-        text: `Your Square Deal ${member ? 'sign-in' : 'sign-up'} code is ${code}\n\nType it into the box on wpn.us. It works for 15 minutes.\n\nIf you did not ask for this, ignore this email.\n\nSquare Deal · play chips only · https://wpn.us`,
-        html: `<div style="font-family:Inter,Arial,sans-serif;max-width:440px;margin:auto;padding:24px;color:#15181d"><div style="font-weight:800;font-size:18px">♠ Square Deal</div><p>Your ${member ? 'sign-in' : 'sign-up'} code is</p><div style="font-size:34px;font-weight:800;letter-spacing:.12em;background:#f2f3f5;border-radius:12px;padding:14px;text-align:center">${code}</div><p style="color:#555">Type it into the box on wpn.us. It works for 15 minutes. If you did not ask for this, ignore this email.</p></div>`,
+        subject: `${code} is your Abe’s Den code`,
+        text: `Your Abe’s Den ${member ? 'sign-in' : 'sign-up'} code is ${code}\n\nType it into the box in the app. It works for 15 minutes.\n\nIf you did not ask for this, ignore this email.\n\nAbe’s Den · play chips only · https://wpn.us`,
+        html: `<div style="font-family:Inter,Arial,sans-serif;max-width:440px;margin:auto;padding:24px;color:#15181d"><div style="font-weight:800;font-size:18px">♠ Abe’s Den</div><p>Your ${member ? 'sign-in' : 'sign-up'} code is</p><div style="font-size:34px;font-weight:800;letter-spacing:.12em;background:#f2f3f5;border-radius:12px;padding:14px;text-align:center">${code}</div><p style="color:#555">Type it into the box in the app. It works for 15 minutes. If you did not ask for this, ignore this email.</p></div>`,
       });
       return json({ ok: true, existing: !!member });
     }

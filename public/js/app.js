@@ -1,0 +1,792 @@
+// Square Deal app: home screen, table screen, fairness checks. No build step, plain modules.
+import { RANKS, SUITS, SUIT_SYMBOL } from './cards.js';
+import { randomHex, verifyHand } from './shuffle.js';
+
+const app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n || 0).toLocaleString();
+
+// ---------- icons (Lucide style line icons) ----------
+const ICONS = {
+  back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  menu: '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/>',
+  coffee: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
+  list: '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+  lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+};
+const icon = (n) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+
+// ---------- who am I (kept on this device) ----------
+const store = {
+  get: (k, d) => { try { const v = localStorage.getItem('sd.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem('sd.' + k, JSON.stringify(v)); } catch {} },
+};
+const ME = (() => {
+  let pid = store.get('pid');
+  let token = store.get('token');
+  if (!pid || !token) { pid = randomHex(10); token = randomHex(24); store.set('pid', pid); store.set('token', token); }
+  return { pid, token };
+})();
+const getName = () => store.get('name', '');
+const setName = (n) => store.set('name', n.trim().slice(0, 20));
+
+function remember(code, name) {
+  const list = store.get('recent', []).filter((r) => r.code !== code);
+  list.unshift({ code, name, at: Date.now() });
+  store.set('recent', list.slice(0, 12));
+}
+
+// ---------- tiny UI helpers ----------
+function toast(text, ms = 2600) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = text;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+function sheet(title, html, mount) {
+  closeSheet();
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  wrap.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(title)}"><div class="sheet-head"><h3>${esc(title)}</h3><button class="iconbtn" data-close aria-label="Close">${icon('x')}</button></div><div class="sheet-body">${html}</div></div>`;
+  wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.closest('[data-close]')) closeSheet(); });
+  document.body.appendChild(wrap);
+  if (mount) mount(wrap.querySelector('.sheet-body'));
+  return wrap;
+}
+function closeSheet() { document.querySelectorAll('.sheet-wrap').forEach((w) => w.remove()); UI.sheet = null; }
+function cardHTML(c, extra = '') {
+  if (c == null) return `<span class="c back ${extra}"></span>`;
+  const r = RANKS[c >> 2], s = SUITS[c & 3];
+  return `<span class="c ${s === 'h' || s === 'd' ? 'red' : ''} ${extra}"><span class="r">${r === 'T' ? '10' : r}</span><span class="s">${SUIT_SYMBOL[s]}</span></span>`;
+}
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Something went wrong');
+  return j;
+}
+async function shareLink(code, name) {
+  const url = `${location.origin}/t/${code}`;
+  const text = `Join my poker table "${name}" on Square Deal. Code ${code}`;
+  if (navigator.share) { try { await navigator.share({ title: 'Square Deal', text, url }); return; } catch { /* closed */ } }
+  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Copy this link', url); }
+}
+
+// ---------- router ----------
+function route() {
+  closeSheet();
+  if (TABLE.ws) TABLE.leave();
+  const m = location.pathname.match(/^\/t\/([A-Za-z0-9]{6})\/?$/);
+  if (m) TABLE.open(m[1].toUpperCase());
+  else renderHome();
+}
+function go(path) { history.pushState({}, '', path); route(); }
+window.addEventListener('popstate', route);
+
+// ======================================================================
+// HOME
+// ======================================================================
+const CASH_BLINDS = [[1, 2], [5, 10], [10, 20], [25, 50], [50, 100]];
+const CF = { mode: 'cash', bb: 20, stackBB: 100, seats: 9, clock: 30, proofs: 'end', public: false, tStack: 3000, tBB: 20, level: 10 };
+
+function renderHome() {
+  document.title = 'Square Deal';
+  const recent = store.get('recent', []);
+  app.innerHTML = `
+  <div class="home">
+    <div class="brand"><span class="mark">♠</span>Square Deal</div>
+    <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
+
+    <div class="card-panel">
+      <label class="field"><span>Your name at the table</span>
+        <input class="input" id="name" maxlength="20" placeholder="e.g. Scott" value="${esc(getName())}" autocomplete="nickname"></label>
+      <div class="row">
+        <button class="btn primary" id="new" style="flex:1">${icon('plus')} New table</button>
+      </div>
+    </div>
+
+    <div class="card-panel">
+      <h2>Join a table</h2>
+      <form class="row" id="joinform">
+        <input class="input code-input" id="code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="btn" type="submit">Join</button>
+      </form>
+    </div>
+
+    <div class="card-panel">
+      <h2>Your tables</h2>
+      <div id="recent">${recent.length ? recent.map((r) => `
+        <a class="list-item" href="/t/${r.code}" data-link><span><b>${esc(r.name)}</b><br><span class="small muted">${r.code}</span></span><span class="pill">Open</span></a>`).join('')
+        : '<div class="empty">Tables you make or join show up here.</div>'}</div>
+    </div>
+
+    <div class="card-panel">
+      <h2 class="row">${icon('globe')} Public tables</h2>
+      <div id="lobby"><div class="empty">Looking…</div></div>
+    </div>
+
+    <p class="foot"><a href="/fair">How the shuffle is kept honest</a> · Play chips only, no real money.</p>
+  </div>`;
+
+  const nameEl = app.querySelector('#name');
+  nameEl.addEventListener('change', () => setName(nameEl.value));
+  app.querySelector('#new').onclick = () => { setName(nameEl.value); newTableSheet(); };
+  app.querySelector('#joinform').onsubmit = (e) => {
+    e.preventDefault();
+    setName(nameEl.value);
+    const code = app.querySelector('#code').value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) return toast('Codes are 6 letters and numbers');
+    go(`/t/${code}`);
+  };
+  app.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
+  api('/api/lobby').then(({ tables }) => {
+    const el = app.querySelector('#lobby');
+    if (!el) return;
+    el.innerHTML = tables.length ? tables.map((t) => `
+      <a class="list-item" href="/t/${t.id}" data-link><span><b>${esc(t.name)}</b><br>
+      <span class="small muted">${t.mode === 'tourney' ? 'Tournament' : 'Cash game'} · blinds ${t.sb}/${t.bb}</span></span>
+      <span class="pill ${t.players < t.maxSeats ? 'green' : ''}">${icon('users')} ${t.players}/${t.maxSeats}</span></a>`).join('')
+      : '<div class="empty">No public tables right now. Make one and switch on "List it publicly".</div>';
+    el.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
+  }).catch(() => { const el = app.querySelector('#lobby'); if (el) el.innerHTML = '<div class="empty">Could not load public tables.</div>'; });
+}
+
+function segHTML(key, options, label = (v) => v) {
+  return `<div class="seg" data-key="${key}">${options.map((v) => `<button type="button" data-v='${JSON.stringify(v)}' class="${JSON.stringify(CF[key]) === JSON.stringify(v) ? 'on' : ''}">${label(v)}</button>`).join('')}</div>`;
+}
+
+function newTableSheet() {
+  const body = () => `
+    <div class="big-choice">
+      <button type="button" data-mode="cash" class="${CF.mode === 'cash' ? 'on' : ''}"><b>Cash game</b><span>Come and go. Out of chips? Buy back in.</span></button>
+      <button type="button" data-mode="tourney" class="${CF.mode === 'tourney' ? 'on' : ''}"><b>Tournament</b><span>Same chips for all, blinds go up, last one standing wins.</span></button>
+    </div>
+    <label class="field"><span>Table name</span><input class="input" id="tname" maxlength="40" value="${esc(CF.name || (CF.mode === 'tourney' ? 'Friday tournament' : 'Friday game'))}"></label>
+    ${CF.mode === 'cash' ? `
+      <div class="field"><span>Blinds</span>${segHTML('bb', CASH_BLINDS.map((b) => b[1]), (v) => `${v / 2}/${v}`)}</div>
+      <div class="field"><span>Starting chips</span>${segHTML('stackBB', [50, 100, 200], (v) => `${fmt(v * CF.bb)} <span class="muted small">(${v} big blinds)</span>`)}</div>
+    ` : `
+      <div class="field"><span>Starting chips</span>${segHTML('tStack', [1500, 3000, 5000, 10000], fmt)}</div>
+      <div class="field"><span>First blinds</span>${segHTML('tBB', [10, 20, 50, 100], (v) => `${v / 2}/${v}`)}</div>
+      <div class="field"><span>Blinds go up every</span>${segHTML('level', [5, 10, 15, 20], (v) => `${v} min`)}</div>
+    `}
+    <div class="field"><span>Seats</span>${segHTML('seats', [2, 6, 9])}</div>
+    <div class="field"><span>Time to act</span>${segHTML('clock', [15, 30, 60], (v) => `${v} s`)}</div>
+    <div class="field"><span>When to open the shuffle proofs</span>${segHTML('proofs', ['end', 'hand'], (v) => (v === 'end' ? 'When the game ends' : 'After every hand'))}
+      <div class="small muted" style="margin-top:6px">${CF.proofs === 'end' ? 'Keeps folded cards private until the game is over. Proofs also open after 30 quiet minutes.' : 'Fastest checks, but anyone can then see what everyone folded.'}</div></div>
+    <label class="toggle"><span><b>List it publicly</b><small>Anyone can find it on the home screen. Off = only people with the code.</small></span>
+      <input type="checkbox" class="switch" id="pub" ${CF.public ? 'checked' : ''}></label>
+    <button class="btn primary" id="create" style="width:100%;margin-top:14px">Make the table</button>`;
+  sheet('New table', '', (el) => {
+    const draw = () => {
+      el.innerHTML = body();
+      el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { CF.mode = b.dataset.mode; CF.name = null; draw(); }));
+      el.querySelectorAll('.seg').forEach((s) => s.querySelectorAll('button').forEach((b) => (b.onclick = () => { CF.name = el.querySelector('#tname').value; CF[s.dataset.key] = JSON.parse(b.dataset.v); draw(); })));
+      el.querySelector('#pub').onchange = (e) => { CF.public = e.target.checked; };
+      el.querySelector('#create').onclick = async (e) => {
+        e.target.disabled = true;
+        const name = el.querySelector('#tname').value.trim();
+        const settings = CF.mode === 'cash'
+          ? { mode: 'cash', name, bb: CF.bb, sb: CF.bb / 2, startStack: CF.bb * CF.stackBB }
+          : { mode: 'tourney', name, bb: CF.tBB, startStack: CF.tStack, levelMinutes: CF.level };
+        Object.assign(settings, { maxSeats: CF.seats, turnSeconds: CF.clock, proofs: CF.proofs, public: CF.public });
+        try {
+          const { code } = await api('/api/tables', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token, settings }) });
+          remember(code, name);
+          closeSheet();
+          go(`/t/${code}`);
+        } catch (err) { toast(err.message); e.target.disabled = false; }
+      };
+    };
+    draw();
+  });
+}
+
+// ======================================================================
+// TABLE
+// ======================================================================
+const UI = { raiseOpen: false, raiseTo: 0, pre: null, sheet: null, chatSeen: 0, seen: new Set(), lastTurnKey: '', popped: new Set() };
+const FAIR = { checks: new Map(), checkedUpTo: 0, busy: false };
+
+const TABLE = {
+  code: null, ws: null, S: null, offset: 0, backoff: 500, timer: null, ping: null, wake: null, closing: false,
+
+  async open(code) {
+    this.code = code;
+    this.S = null;
+    this.closing = false;
+    FAIR.checks = new Map(); FAIR.checkedUpTo = 0;
+    UI.seen = new Set(); UI.chatSeen = Date.now(); UI.raiseOpen = false; UI.pre = null;
+    app.innerHTML = `<div class="game"><div class="topbar">
+      <button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
+      <div class="title"><b>Loading…</b><span>${code}</span></div></div>
+      <div class="stage"><div class="felt"></div></div></div>`;
+    app.querySelector('#home').onclick = () => go('/');
+    let info;
+    try { info = await api(`/api/t/${code}/info`); } catch (e) {
+      app.innerHTML = `<div class="home"><div class="card-panel"><h2>No table with the code ${esc(code)}</h2><p class="muted">Check the code with whoever made it. Tables that sit unused for 45 days are cleared away.</p><button class="btn" id="h">Back home</button></div></div>`;
+      app.querySelector('#h').onclick = () => go('/');
+      return;
+    }
+    remember(code, info.name);
+    this.connect();
+    this.timer = setInterval(() => this.tick(), 1000);
+    this.ping = setInterval(() => { if (this.ws && this.ws.readyState === 1 && !document.hidden) this.ws.send('ping'); }, 25000);
+  },
+
+  leave() {
+    this.closing = true;
+    clearInterval(this.timer); clearInterval(this.ping);
+    try { this.ws.close(); } catch {}
+    this.ws = null;
+    if (this.wake) { this.wake.release().catch(() => {}); this.wake = null; }
+    document.querySelector('.conn')?.remove();
+  },
+
+  connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${location.host}/api/t/${this.code}/ws?pid=${ME.pid}&token=${ME.token}`);
+    this.ws = ws;
+    ws.onopen = () => { this.backoff = 500; ws.send(JSON.stringify({ t: 'hello' })); document.querySelector('.conn')?.remove(); };
+    ws.onmessage = (e) => {
+      if (e.data === 'pong') return;
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'state') this.onState(m);
+      else if (m.t === 'error') toast(m.text);
+    };
+    ws.onclose = () => {
+      if (this.closing || this.ws !== ws) return;
+      if (!document.querySelector('.conn')) { const c = document.createElement('div'); c.className = 'conn'; c.textContent = 'Reconnecting…'; document.body.appendChild(c); }
+      setTimeout(() => { if (!this.closing && this.ws === ws) this.connect(); }, this.backoff);
+      this.backoff = Math.min(this.backoff * 2, 8000);
+    };
+  },
+
+  send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); else toast('Not connected yet'); },
+
+  onState(S) {
+    const prev = this.S;
+    this.S = S;
+    this.offset = S.now - Date.now();
+    // New hand: forget per-hand UI choices.
+    if (!prev || prev.hand?.no !== S.hand?.no) { UI.raiseOpen = false; UI.pre = null; }
+    // Mix my own random number into the next shuffle.
+    if (S.pending && S.me.seat >= 0) {
+      const key = `${S.table.id}:${S.pending.no}`;
+      const seeds = store.get('seeds', {});
+      if (!seeds[key]) {
+        seeds[key] = randomHex(16);
+        const keys = Object.keys(seeds);
+        if (keys.length > 200) for (const k of keys.slice(0, keys.length - 200)) delete seeds[k];
+        store.set('seeds', seeds);
+      }
+      this.ws.send(JSON.stringify({ t: 'seed', hand: S.pending.no, seed: seeds[key] }));
+    }
+    // My turn: buzz once, and act on a pre-chosen move.
+    const myTurn = S.hand && S.hand.street !== 'done' && S.hand.toAct === S.me.seat && S.legal;
+    const turnKey = myTurn ? `${S.hand.no}:${S.hand.street}:${S.hand.currentBet}:${S.hand.last.length}` : '';
+    if (myTurn && turnKey !== UI.lastTurnKey) {
+      UI.lastTurnKey = turnKey;
+      if (UI.pre) {
+        const pre = UI.pre; UI.pre = null;
+        const L = S.legal;
+        if (pre === 'checkfold') { this.send({ t: 'act', type: L.canCheck ? 'check' : 'fold' }); return this.render(); }
+        if (pre === 'call') { this.send({ t: 'act', type: 'call' }); return this.render(); }
+      }
+      navigator.vibrate?.(120);
+      UI.raiseOpen = false;
+    }
+    if (S.me.seat >= 0) this.keepAwake();
+    if (S.tourney && S.table.status === 'finished' && prev && prev.table.status !== 'finished') setTimeout(() => this.standings(), 1800);
+    this.render();
+    this.checkProofs();
+  },
+
+  async keepAwake() {
+    if (this.wake || !('wakeLock' in navigator) || document.hidden) return;
+    try { this.wake = await navigator.wakeLock.request('screen'); this.wake.addEventListener('release', () => { this.wake = null; }); } catch {}
+  },
+
+  tick() {
+    const S = this.S;
+    if (!S) return;
+    const b = app.querySelector('#banner');
+    if (b && S.tourney) b.innerHTML = this.bannerHTML();
+    const w = app.querySelector('#nexthand');
+    if (w && S.pending) w.textContent = this.nextHandText();
+  },
+
+  nextHandText() {
+    const S = this.S;
+    const ms = S.pending.dealAt - (Date.now() + this.offset);
+    return ms > 500 ? `Shuffling… next hand in ${Math.ceil(ms / 1000)}` : 'Shuffling…';
+  },
+
+  bannerHTML() {
+    const t = this.S.tourney;
+    if (!t) return '';
+    const st = this.S.table.status;
+    let next = '';
+    if (t.next && t.levelEndsIn != null) {
+      const since = Date.now() + this.offset - this.S.now;
+      const left = Math.max(0, t.levelEndsIn - (t.running ? since : 0));
+      const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000);
+      next = ` · next ${t.next[0]}/${t.next[1]} in <b>${mm}:${String(ss).padStart(2, '0')}</b>`;
+    }
+    if (st === 'waiting') return `${icon('trophy')} Tournament · waiting for the host to start`;
+    if (st === 'finished') return `${icon('trophy')} Tournament over · <a href="#" data-standings>See places</a>`;
+    return `${icon('trophy')} Level <b>${t.level}</b> · blinds <b>${t.sb}/${t.bb}</b>${next} · <b>${t.left}</b> left${st === 'paused' ? ' · <b>paused</b>' : ''}`;
+  },
+
+  render() {
+    const S = this.S;
+    if (!S) return;
+    let game = app.querySelector('.game');
+    if (!game || !game.querySelector('#stage')) {
+      app.innerHTML = `<div class="game">
+        <div class="topbar">
+          <button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
+          <div class="title" id="title"></div>
+          <button class="fair-chip" id="fair">${icon('shield')}<span>Fair</span></button>
+          <button class="iconbtn" id="chat" aria-label="Chat">${icon('chat')}</button>
+          <button class="iconbtn" id="menu" aria-label="Table menu">${icon('menu')}</button>
+        </div>
+        <div class="banner hidden" id="banner"></div>
+        <div class="stage" id="stage"></div>
+        <div class="actions" id="actions"></div>
+      </div>`;
+      game = app.querySelector('.game');
+      game.querySelector('#home').onclick = () => go('/');
+      game.querySelector('#fair').onclick = () => this.fairSheet();
+      game.querySelector('#chat').onclick = () => this.chatSheet();
+      game.querySelector('#menu').onclick = () => this.menuSheet();
+      game.querySelector('#banner').addEventListener('click', (e) => { if (e.target.closest('[data-standings]')) { e.preventDefault(); this.standings(); } });
+    }
+    const st = S.table.settings;
+    game.querySelector('#title').innerHTML = `<b>${esc(st.name)}</b><span>${S.table.id} · ${st.mode === 'tourney' ? 'Tournament' : `${st.sb}/${st.bb}`}${S.table.watchers ? ` · ${S.table.watchers} watching` : ''}</span>`;
+    const banner = game.querySelector('#banner');
+    banner.classList.toggle('hidden', !S.tourney);
+    if (S.tourney) banner.innerHTML = this.bannerHTML();
+    const unread = S.chat.some((m) => m.at > UI.chatSeen && m.pid !== ME.pid);
+    game.querySelector('#chat').innerHTML = icon('chat') + (unread ? '<span class="dot"></span>' : '');
+    this.renderFairChip();
+    this.renderStage();
+    this.renderActions();
+    if (UI.sheet === 'chat') this.chatSheet(true);
+    document.title = S.hand && S.hand.toAct === S.me.seat && S.hand.street !== 'done' ? '● Your turn · Square Deal' : `${st.name} · Square Deal`;
+  },
+
+  renderFairChip() {
+    const el = app.querySelector('#fair');
+    if (!el) return;
+    const bad = [...FAIR.checks.values()].filter((c) => !c.ok).length;
+    const good = FAIR.checks.size - bad;
+    el.classList.toggle('warn', bad > 0);
+    el.innerHTML = bad ? `${icon('warn')}<span>${bad} failed</span>` : `${icon('shield')}<span>${good ? `${good} checked` : 'Fair'}</span>`;
+  },
+
+  // ---------- the table drawing ----------
+  renderStage() {
+    const S = this.S;
+    const stage = app.querySelector('#stage');
+    const n = S.table.seats.length;
+    const mySeat = S.me.seat;
+    const base = mySeat >= 0 ? mySeat : 0;
+    const h = S.hand;
+    const live = h && h.street !== 'done';
+    // On a tall phone screen the felt fills the width, so seats hug it a little tighter at the sides.
+    const tall = innerWidth < innerHeight;
+    const pos = (seat, rx, ry) => {
+      const a = Math.PI / 2 + ((seat - base + n) % n) * (2 * Math.PI / n);
+      if (tall && rx === 50) rx = 42;
+      return { x: 50 + rx * Math.cos(a), y: 50 + ry * Math.sin(a) };
+    };
+    const winners = new Set(h && h.result ? Object.keys(h.result.won).map(Number) : []);
+    const winCards = new Set();
+    if (h && h.result && !h.result.byFold) for (const s of winners) for (const c of h.result.hands[s]?.cards || []) winCards.add(c);
+    const fresh = (key) => { if (UI.seen.has(key)) return ''; UI.seen.add(key); return 'fresh'; };
+
+    let html = '<div class="felt">';
+    html += '<div class="watermark">SQUARE DEAL</div>';
+    // center: board, pot, result or waiting text
+    html += '<div class="center">';
+    if (h) {
+      html += '<div class="board">';
+      for (let i = 0; i < 5; i++) {
+        const c = h.board[i];
+        html += c == null ? '<span class="c slot"></span>' : cardHTML(c, `${fresh(`${h.no}:b${i}:${c}`)} ${winCards.size && !winCards.has(c) ? 'dim' : ''} ${winCards.has(c) ? 'win' : ''}`);
+      }
+      html += '</div>';
+      if (live) html += `<div class="pot">Pot ${fmt(h.pot)}</div>`;
+      else if (h.result) html += `<div class="result">${this.resultText(h)}</div>`;
+    }
+    const waiting = this.waitingText();
+    if (waiting) html += `<div class="waiting" id="nexthand">${waiting}</div>`;
+    html += '</div>';
+
+    // seats
+    S.table.seats.forEach((s, i) => {
+      const p = pos(i, 50, 49);
+      if (!s) {
+        const canSit = mySeat < 0 && !(st().mode === 'tourney' && S.table.status !== 'waiting');
+        if (canSit) html += `<button class="empty-seat" style="left:${p.x}%;top:${p.y}%" data-sit="${i}">Sit here</button>`;
+        else html += `<div class="seat-dot" style="left:${p.x}%;top:${p.y}%" title="Empty seat"></div>`;
+        return;
+      }
+      const hp = h && h.players[i];
+      const inHand = hp && !hp.folded;
+      const cls = ['seat'];
+      if (s.me) cls.push('me');
+      if (live && h.toAct === i) cls.push('turn');
+      if (hp && hp.folded) cls.push('folded');
+      if (s.away || !s.connected || (s.stack === 0 && !inHand)) cls.push('off');
+      if (!live && winners.has(i)) cls.push('winner');
+      let cards = '';
+      if (hp) {
+        if (hp.hole) cards = hp.hole.map((c, k) => cardHTML(c, `${fresh(`${h.no}:h${i}:${k}:${c}`)} ${winCards.size && winners.has(i) && winCards.has(c) ? 'win' : ''}`)).join('');
+        else if (!hp.folded) cards = cardHTML(null, fresh(`${h.no}:h${i}:back`)) + cardHTML(null);
+      }
+      let tagline = '';
+      if (s.place && st().mode === 'tourney') tagline = s.place === 1 ? 'Winner' : `Out · ${ordinal(s.place)}`;
+      else if (hp && hp.allIn && live) tagline = 'All in';
+      else if (hp && hp.folded && live) tagline = 'Fold';
+      else if (s.away) tagline = 'Away';
+      else if (!s.connected) tagline = 'Offline';
+      else if (s.stack === 0 && !inHand && st().mode === 'cash') tagline = 'Needs chips';
+      const last = live && h.last.slice().reverse().find((l) => l.seat === i && l.street === h.street);
+      if (!tagline && last && ['check', 'call', 'bet', 'raise'].includes(last.type)) tagline = last.type === 'check' ? 'Check' : last.type === 'call' ? 'Call' : last.type === 'bet' ? 'Bet' : 'Raise';
+      let timer = '';
+      if (live && h.toAct === i && h.deadline) {
+        const total = st().turnSeconds * 1000;
+        const left = Math.max(0, h.deadline - (Date.now() + this.offset));
+        timer = `<div class="timer ${left < 6000 ? 'low' : ''}"><i data-left="${left}" style="transform:scaleX(${left / total})"></i></div>`;
+      }
+      const extra = [];
+      if (!live && h && h.result) {
+        if (h.result.won[i]) extra.push(`<div class="won">+${fmt(h.result.won[i])}</div>`);
+        if (h.result.hands[i] && !h.result.byFold) extra.push(`<div class="handname">${esc(h.result.hands[i].name)}</div>`);
+      }
+      html += `<div class="${cls.join(' ')}" style="left:${p.x}%;top:${p.y}%" data-seat="${i}">
+        <div class="cards">${cards}</div>
+        <div class="plate"><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline">${tagline}</div>` : ''}${timer}</div>
+        ${extra.join('')}</div>`;
+      if (hp && live && hp.committed > 0) {
+        const b = pos(i, 31, 30);
+        html += `<div class="bet" style="left:${b.x}%;top:${b.y}%"><span class="chip"></span>${fmt(hp.committed)}</div>`;
+      }
+    });
+    if (h) {
+      const d = pos(h.button, 36, 37);
+      const a = Math.PI / 2 + ((h.button - base + n) % n) * (2 * Math.PI / n) + 0.35;
+      html += `<div class="dealer" style="left:${50 + 34 * Math.cos(a)}%;top:${50 + 36 * Math.sin(a)}%" title="Dealer">D</div>`;
+      void d;
+    }
+    if (S.table.notice) html += `<div class="notice">${esc(S.table.notice)}</div>`;
+    html += '</div>';
+    stage.innerHTML = html;
+
+    // run the turn clock smoothly
+    stage.querySelectorAll('.timer i').forEach((el) => {
+      const left = Number(el.dataset.left);
+      requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = `transform ${left}ms linear`; el.style.transform = 'scaleX(0)'; }));
+    });
+    stage.querySelectorAll('[data-sit]').forEach((b) => (b.onclick = () => this.sit(Number(b.dataset.sit))));
+    // chat bubbles over seats
+    const recentChat = S.chat.filter((m) => Date.now() + this.offset - m.at < 5000 && !UI.popped.has(m.at + m.pid));
+    for (const m of recentChat) {
+      UI.popped.add(m.at + m.pid);
+      const seatIdx = S.table.seats.findIndex((s) => s && s.name === m.name);
+      if (seatIdx < 0) continue;
+      const p = pos(seatIdx, 50, 49);
+      const b = document.createElement('div');
+      b.className = 'chatpop';
+      b.style.left = `${p.x}%`; b.style.top = `calc(${p.y}% - 34px)`;
+      b.textContent = m.text;
+      stage.querySelector('.felt').appendChild(b);
+      setTimeout(() => b.remove(), 4500);
+    }
+  },
+
+  waitingText() {
+    const S = this.S;
+    const h = S.hand;
+    if (h && h.street !== 'done') return '';
+    if (S.table.status === 'paused') return 'Paused by the host';
+    if (S.table.status === 'finished') return '';
+    if (S.table.status === 'waiting') {
+      const n = S.table.seats.filter(Boolean).length;
+      return S.me.host ? `${n} seated. Start the tournament from the bar below when everyone is in.` : `${n} seated. Waiting for the host to start.`;
+    }
+    if (S.pending) return this.nextHandText();
+    const ready = S.table.seats.filter((s) => s && s.stack > 0 && !s.away).length;
+    if (ready < 2) return h ? 'Waiting for another player…' : `Waiting for players. Share the code <b>${S.table.id}</b>.`;
+    return '';
+  },
+
+  resultText(h) {
+    const r = h.result;
+    const name = (s) => esc(h.names[s]?.name || 'Seat ' + (Number(s) + 1));
+    const lines = [];
+    r.pots.forEach((p, i) => {
+      if (p.returned) return;
+      const who = p.winners.map(name).join(' and ');
+      const label = r.pots.filter((x) => !x.returned).length > 1 ? (i === 0 ? 'the main pot' : 'a side pot') : fmt(p.amount);
+      const hand = !r.byFold && r.hands[p.winners[0]] ? ` with ${esc(r.hands[p.winners[0]].name.toLowerCase())}` : '';
+      lines.push(`${who} ${p.winners.length > 1 ? 'split' : 'wins'} ${label}${hand}`);
+    });
+    return lines.join('<br>');
+  },
+
+  // ---------- the bar at the bottom ----------
+  renderActions() {
+    const S = this.S;
+    const el = app.querySelector('#actions');
+    const h = S.hand;
+    const L = S.legal;
+    const seat = S.me.seat >= 0 ? S.table.seats[S.me.seat] : null;
+    const myTurn = h && h.street !== 'done' && h.toAct === S.me.seat && L;
+    const mode = st().mode;
+
+    if (myTurn) {
+      const allInCall = L.toCall > 0 && L.toCall >= seat.stack;
+      if (UI.raiseOpen) UI.raiseTo = Math.min(L.maxTo, Math.max(L.minTo, UI.raiseTo || L.minTo));
+      const potTo = (f) => Math.min(L.maxTo, Math.max(L.minTo, Math.round(L.currentBet + f * (L.pot + L.toCall))));
+      const presets = [['Min', L.minTo], ['½ pot', potTo(0.5)], ['¾ pot', potTo(0.75)], ['Pot', potTo(1)], ['All in', L.maxTo]];
+      el.innerHTML = `
+        ${UI.raiseOpen ? `<div class="raisebox">
+          <div class="presets">${presets.map(([lab, v]) => `<button data-to="${v}" class="${UI.raiseTo === v ? 'on' : ''}">${lab}</button>`).join('')}</div>
+          <div class="slide"><input type="range" min="${L.minTo}" max="${L.maxTo}" step="${Math.max(1, Math.floor(st().bb / 2))}" value="${UI.raiseTo}" id="slider">
+          <input class="amt" id="amt" inputmode="numeric" value="${UI.raiseTo}"></div></div>` : ''}
+        <div class="main">
+          <button class="btn fold" data-a="fold">Fold</button>
+          <button class="btn call" data-a="${L.canCheck ? 'check' : 'call'}">${L.canCheck ? 'Check' : `Call ${fmt(L.toCall)}${allInCall ? ' (all in)' : ''}`}</button>
+          <button class="btn raise" data-a="raise" ${L.canRaise ? '' : 'disabled'}>${UI.raiseOpen ? `${UI.raiseTo >= L.maxTo ? 'All in' : (L.currentBet ? 'Raise to' : 'Bet')} ${fmt(UI.raiseTo)}` : (L.currentBet ? 'Raise' : 'Bet')}</button>
+        </div>`;
+      el.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
+        const a = b.dataset.a;
+        if (a === 'raise' && !UI.raiseOpen) { UI.raiseOpen = true; UI.raiseTo = L.minTo; return this.renderActions(); }
+        if (a === 'fold' && L.canCheck && !confirm('You can check for free. Fold anyway?')) return;
+        this.send(a === 'raise' ? { t: 'act', type: 'raise', to: UI.raiseTo } : { t: 'act', type: a });
+        UI.raiseOpen = false;
+      }));
+      el.querySelectorAll('[data-to]').forEach((b) => (b.onclick = () => { UI.raiseTo = Number(b.dataset.to); this.renderActions(); }));
+      const slider = el.querySelector('#slider');
+      const amt = el.querySelector('#amt');
+      const raiseBtn = el.querySelector('[data-a="raise"]');
+      const label = () => { raiseBtn.textContent = `${UI.raiseTo >= L.maxTo ? 'All in' : (L.currentBet ? 'Raise to' : 'Bet')} ${fmt(UI.raiseTo)}`; };
+      if (slider) {
+        slider.oninput = () => { UI.raiseTo = Number(slider.value); if (UI.raiseTo > L.maxTo - Number(slider.step)) UI.raiseTo = L.maxTo; amt.value = UI.raiseTo; label(); };
+        amt.onchange = () => { const v = Math.floor(Number(amt.value)); UI.raiseTo = Math.min(L.maxTo, Math.max(L.minTo, Number.isFinite(v) ? v : L.minTo)); this.renderActions(); };
+      }
+      return;
+    }
+
+    // Not my turn.
+    const parts = [];
+    if (!seat) {
+      if (mode === 'tourney' && S.table.status !== 'waiting') parts.push('<span>You are watching this tournament.</span>');
+      else parts.push(`<span>Tap <b>Sit here</b> on an empty seat to play.</span>`);
+    } else {
+      const inLive = h && h.street !== 'done' && h.players[S.me.seat] && !h.players[S.me.seat].folded && !h.players[S.me.seat].allIn;
+      if (inLive) {
+        el.innerHTML = `<div class="pre">
+          <label><input type="checkbox" data-pre="checkfold" ${UI.pre === 'checkfold' ? 'checked' : ''}> Check / fold</label>
+          <label><input type="checkbox" data-pre="call" ${UI.pre === 'call' ? 'checked' : ''}> Call any</label></div>`;
+        el.querySelectorAll('[data-pre]').forEach((c) => (c.onchange = () => { UI.pre = c.checked ? c.dataset.pre : null; this.renderActions(); }));
+        return;
+      }
+      if (mode === 'cash' && seat.stack === 0 && !(h && h.street !== 'done' && h.players[S.me.seat])) parts.push(`<button class="btn primary" data-do="rebuy">Buy back in · ${fmt(st().startStack)}</button>`);
+      if (S.me.host && mode === 'tourney' && S.table.status === 'waiting') parts.push(`<button class="btn primary" data-do="start">${icon('play')} Start tournament</button>`);
+      if (S.me.host && mode === 'tourney' && S.table.status === 'finished') parts.push(`<button class="btn primary" data-do="reset">${icon('refresh')} Play again</button>`);
+      if (seat.away) parts.push(`<button class="btn primary" data-do="back">I'm back</button>`);
+      else if (!(mode === 'tourney' && S.table.status === 'finished') && !seat.place) parts.push(`<button class="btn" data-do="away">${icon('coffee')} Sit out</button>`);
+      if (!(mode === 'tourney' && (S.table.status === 'running' || S.table.status === 'paused') && seat.stack > 0)) parts.push(`<button class="btn ghost" data-do="stand">${icon('out')} Leave seat</button>`);
+    }
+    el.innerHTML = `<div class="idle">${parts.join('')}</div>`;
+    el.querySelectorAll('[data-do]').forEach((b) => (b.onclick = () => {
+      const d = b.dataset.do;
+      if (d === 'rebuy') this.send({ t: 'rebuy' });
+      if (d === 'start') this.send({ t: 'start' });
+      if (d === 'reset') { if (confirm('Start a new tournament with the same players?')) this.send({ t: 'reset' }); }
+      if (d === 'away') this.send({ t: 'away', on: true });
+      if (d === 'back') this.send({ t: 'away', on: false });
+      if (d === 'stand') this.send({ t: 'stand' });
+    }));
+  },
+
+  sit(seat) {
+    const name = getName();
+    if (name) return this.send({ t: 'sit', seat, name });
+    sheet('Your name', `<form id="nf"><label class="field"><span>What should the table call you?</span>
+      <input class="input" id="nm" maxlength="20" autocomplete="nickname" required></label>
+      <button class="btn primary" style="width:100%">Sit down</button></form>`, (el) => {
+      const input = el.querySelector('#nm');
+      setTimeout(() => input.focus(), 50);
+      el.querySelector('#nf').onsubmit = (e) => {
+        e.preventDefault();
+        if (!input.value.trim()) return;
+        setName(input.value);
+        closeSheet();
+        this.send({ t: 'sit', seat, name: getName() });
+      };
+    });
+  },
+
+  // ---------- sheets ----------
+  chatSheet(refresh) {
+    const S = this.S;
+    UI.chatSeen = Date.now() + this.offset;
+    const list = S.chat.map((m) => `<div class="m"><b>${esc(m.name)}</b>${esc(m.text)}</div>`).join('') || '<div class="empty">No messages yet. Say hi.</div>';
+    if (refresh) {
+      const log = document.querySelector('.chatlog');
+      if (log) { log.innerHTML = list; log.scrollTop = log.scrollHeight; }
+      return;
+    }
+    sheet('Table chat', `<div class="chatlog">${list}</div>
+      <form class="row" id="cf"><input class="input" id="msg" maxlength="200" placeholder="Message" autocomplete="off"><button class="btn primary">Send</button></form>`, (el) => {
+      UI.sheet = 'chat';
+      const log = el.querySelector('.chatlog');
+      log.scrollTop = log.scrollHeight;
+      el.querySelector('#cf').onsubmit = (e) => {
+        e.preventDefault();
+        const input = el.querySelector('#msg');
+        if (!input.value.trim()) return;
+        this.send({ t: 'chat', text: input.value, name: getName() });
+        input.value = '';
+      };
+    });
+    this.render();
+  },
+
+  menuSheet() {
+    const S = this.S;
+    const s = st();
+    const host = S.me.host;
+    const rows = [
+      ['Game', s.mode === 'tourney' ? `Tournament, blinds up every ${s.levelMinutes} min` : `Cash game, blinds ${s.sb}/${s.bb}`],
+      ['Starting chips', fmt(s.startStack)],
+      ['Time to act', `${s.turnSeconds} seconds`],
+      ['Shuffle proofs open', s.proofs === 'hand' ? 'after every hand' : 'when the game ends'],
+      ['Listed publicly', s.public ? 'yes' : 'no'],
+    ];
+    let html = `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('share')} Invite friends · code ${S.table.id}</button>`;
+    html += rows.map(([a, b]) => `<div class="list-item"><span class="muted">${a}</span><b>${esc(b)}</b></div>`).join('');
+    if (S.tourney) html += `<button class="btn" id="places" style="width:100%;margin-top:12px">${icon('trophy')} Places so far</button>`;
+    if (S.table.seats.some((x) => x && x.buyIns > 1) || s.mode === 'cash') {
+      html += `<h3 style="margin:18px 0 6px;font-size:15px">Who's up, who's down</h3>`;
+      html += S.table.seats.filter(Boolean).map((x) => {
+        const net = x.stack - x.buyIns * s.startStack;
+        return `<div class="list-item"><span>${esc(x.name)} <span class="small muted">${x.buyIns > 1 ? `${x.buyIns} buy-ins` : ''}</span></span><b style="color:${net >= 0 ? 'var(--accent-2)' : 'var(--danger)'}">${net >= 0 ? '+' : ''}${fmt(net)}</b></div>`;
+      }).join('');
+    }
+    if (host) {
+      html += `<h3 style="margin:18px 0 8px;font-size:15px">Host controls</h3><div class="row wrap">`;
+      if (S.table.status === 'running') html += `<button class="btn" data-h="pause">${icon('pause')} Pause after this hand</button>`;
+      if (S.table.status === 'paused') html += `<button class="btn primary" data-h="start">${icon('play')} Resume</button>`;
+      if (s.mode === 'cash') html += `<button class="btn" data-h="blinds">Change blinds</button>`;
+      if (S.proofs.sealed) html += `<button class="btn" data-h="reveal">${icon('lock')} Open proofs now</button>`;
+      html += `<button class="btn" data-h="reset">${icon('refresh')} ${s.mode === 'tourney' ? 'New tournament' : 'Reset everyone\'s chips'}</button>`;
+      html += '</div>';
+      const others = S.table.seats.map((x, i) => [x, i]).filter(([x]) => x && !x.host);
+      if (others.length) html += `<div class="small muted" style="margin:14px 0 4px">Remove a player (they are folded if in a hand)</div>` + others.map(([x, i]) => `<div class="list-item"><span>${esc(x.name)}</span><button class="btn small" data-kick="${i}">Remove</button></div>`).join('');
+    }
+    sheet(s.name, html, (el) => {
+      el.querySelector('#share').onclick = () => shareLink(S.table.id, s.name);
+      el.querySelector('#places')?.addEventListener('click', () => this.standings());
+      el.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => {
+        const a = b.dataset.h;
+        if (a === 'blinds') {
+          const v = prompt('New big blind (small blind is half)', String(s.bb));
+          if (v) this.send({ t: 'blinds', bb: Number(v) });
+        } else if (a === 'reveal') {
+          if (confirm('Open every sealed proof now? Anyone can then see the folded cards of those hands.')) this.send({ t: 'reveal' });
+        } else if (a === 'reset') {
+          if (confirm(s.mode === 'tourney' ? 'Start a new tournament with the same players?' : 'Give everyone a fresh starting stack and clear the buy-ins?')) this.send({ t: 'reset' });
+        } else this.send({ t: a });
+        closeSheet();
+      }));
+      el.querySelectorAll('[data-kick]').forEach((b) => (b.onclick = () => { this.send({ t: 'kick', seat: Number(b.dataset.kick) }); closeSheet(); }));
+    });
+  },
+
+  standings() {
+    const S = this.S;
+    if (!S.tourney) return;
+    const places = S.tourney.places;
+    const alive = S.table.seats.filter((x) => x && x.stack > 0 && !x.place).sort((a, b) => b.stack - a.stack);
+    let html = '<div class="standings">';
+    html += alive.map((x) => `<div class="list-item"><span><b>·</b>${esc(x.name)}</span><span class="muted">${fmt(x.stack)} chips</span></div>`).join('');
+    html += places.map((p) => `<div class="list-item"><span><b>${ordinal(p.place)}</b>${esc(p.name)}</span>${p.place === 1 ? `<span class="pill amber">${icon('trophy')} Winner</span>` : ''}</div>`).join('');
+    html += '</div>';
+    sheet(S.table.status === 'finished' ? 'Final places' : 'Places so far', html);
+  },
+
+  fairSheet() {
+    const S = this.S;
+    const h = S.hand;
+    const checks = [...FAIR.checks.entries()].sort((a, b) => b[0] - a[0]);
+    let html = '';
+    if (h && h.street !== 'done') {
+      html += `<div class="check"><span class="ok">✓</span><span>The deck was locked in before the deal. Its fingerprint:<br><span class="mono">${h.commit}</span></span></div>`;
+      html += `<div class="check"><span class="${h.drandOk ? 'ok' : 'no'}">${h.drandOk ? '✓' : '!'}</span><span>${h.drandOk ? `Mixed with public random number <b>drand round ${h.drandRound}</b>, published after the lock.` : 'drand could not be reached for this hand, so its number was not mixed in.'}</span></div>`;
+      if (S.me.seat >= 0 && h.players[S.me.seat]) html += `<div class="check"><span class="${h.mySeedIn ? 'ok' : 'no'}">${h.mySeedIn ? '✓' : '·'}</span><span>${h.mySeedIn ? 'Your phone\'s own random number was mixed into this shuffle.' : 'Your phone\'s number arrived too late for this hand.'}</span></div>`;
+    } else if (S.pending) {
+      html += `<div class="check"><span class="ok">✓</span><span>Next hand's deck is locked. Fingerprint:<br><span class="mono">${S.pending.commit}</span><br>It waits for drand round ${S.pending.drandRound}, which nobody can know yet.</span></div>`;
+    }
+    html += `<p class="small muted" style="margin:14px 0 8px">${st().proofs === 'hand' ? 'Proofs open after every hand.' : `Proofs open when the game ends (or after 30 quiet minutes) so folded cards stay private.${S.proofs.sealed ? ` <b>${S.proofs.sealed}</b> hand${S.proofs.sealed === 1 ? '' : 's'} sealed right now.` : ''}`} Your device checks each one by itself as it opens.</p>`;
+    if (checks.length) {
+      html += checks.slice(0, 30).map(([no, c]) => `<a class="list-item" href="/verify?t=${S.table.id}&h=${no}" target="_blank" rel="noopener"><span>Hand ${no}${c.seed === false ? ' <span class="pill amber">your number missing</span>' : ''}</span><span class="pill ${c.ok ? 'green' : 'red'}">${c.ok ? '✓ fair' : '✗ failed'}</span></a>`).join('');
+    } else html += '<div class="empty">No opened hands to check yet.</div>';
+    html += `<div class="row wrap" style="margin-top:14px"><a class="btn" href="/verify?t=${S.table.id}" target="_blank" rel="noopener">${icon('list')} Every hand</a><a class="btn ghost" href="/fair" target="_blank" rel="noopener">How it works</a></div>`;
+    sheet('Is this deal fair?', html);
+  },
+
+  // Check every newly opened proof right here on this device.
+  async checkProofs() {
+    const S = this.S;
+    if (FAIR.busy || !S || S.proofs.revealedUpTo <= FAIR.checkedUpTo) return;
+    FAIR.busy = true;
+    try {
+      const { hands } = await api(`/api/t/${S.table.id}/hands`);
+      const todo = hands.filter((x) => x.revealed && !FAIR.checks.has(x.no) && x.no > FAIR.checkedUpTo).slice(0, 30);
+      const seeds = store.get('seeds', {});
+      for (const x of todo) {
+        const rec = await api(`/api/t/${S.table.id}/hands/${x.no}`);
+        const v = await verifyHand(rec);
+        const mine = seeds[`${S.table.id}:${x.no}`];
+        const seed = mine ? rec.clientSeeds[ME.pid] === mine : null;
+        FAIR.checks.set(x.no, { ok: v.ok, seed });
+      }
+      FAIR.checkedUpTo = Math.max(FAIR.checkedUpTo, S.proofs.revealedUpTo);
+      this.renderFairChip();
+    } catch { /* try again on the next update */ } finally { FAIR.busy = false; }
+  },
+};
+
+const st = () => TABLE.S.table.settings;
+const ordinal = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+
+let resizeT;
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (TABLE.S && app.querySelector('#stage')) TABLE.renderStage(); }, 120); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && TABLE.code && TABLE.ws && TABLE.ws.readyState > 1 && !TABLE.closing) TABLE.connect();
+  if (!document.hidden && TABLE.S && TABLE.S.me.seat >= 0) TABLE.keepAwake();
+});
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+route();

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a shuffle · Square Deal</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="verify" id="v">
+  <div class="brand"><span class="mark">♠</span>Check a shuffle</div>
+  <p class="tag">This page re-does the shuffle in your own browser, with the same open code the table uses
+    (<a href="/js/shuffle.js" target="_blank">shuffle.js</a>), and compares the result card by card. <a href="/fair">How it works</a></p>
+  <form class="card-panel row wrap" id="f">
+    <input class="input code-input" id="t" maxlength="6" placeholder="TABLE" style="flex:1;min-width:120px">
+    <input class="input" id="h" inputmode="numeric" placeholder="Hand # (blank = all)" style="flex:1;min-width:140px">
+    <button class="btn primary">Check</button>
+  </form>
+  <div id="out"></div>
+</div>
+<script type="module">
+import { verifyHand, DRAND } from '/js/shuffle.js';
+import { RANKS, SUITS, SUIT_SYMBOL } from '/js/cards.js';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const card = (c, extra = '', tag = '') => { const r = RANKS[c >> 2], s = SUITS[c & 3]; return `<span class="c ${s === 'h' || s === 'd' ? 'red' : ''} ${extra}"><span class="r">${r === 'T' ? '10' : r}</span><span class="s">${SUIT_SYMBOL[s]}</span>${tag ? `<small>${tag}</small>` : ''}</span>`; };
+const params = new URLSearchParams(location.search);
+$('#t').value = params.get('t') || '';
+$('#h').value = params.get('h') || '';
+$('#f').onsubmit = (e) => { e.preventDefault(); const u = new URL(location); u.searchParams.set('t', $('#t').value.trim().toUpperCase()); $('#h').value ? u.searchParams.set('h', $('#h').value.trim()) : u.searchParams.delete('h'); history.replaceState({}, '', u); run(); };
+
+// Ask drand itself (not us) what the number for that round was.
+async function drandCheck(rec) {
+  if (!rec.drand) return null;
+  for (const relay of DRAND.relays) {
+    try {
+      const r = await fetch(`${relay}/${DRAND.chain}/public/${rec.drand.round}`);
+      if (!r.ok) continue;
+      const j = await r.json();
+      return { ok: j.randomness === rec.drand.randomness && j.signature === rec.drand.signature, relay };
+    } catch {}
+  }
+  return { ok: false, relay: null };
+}
+
+async function one(t, n) {
+  const r = await fetch(`/api/t/${t}/hands/${n}`);
+  if (!r.ok) return `<div class="card-panel">No hand ${n} at table ${esc(t)}.</div>`;
+  const rec = await r.json();
+  const v = await verifyHand(rec);
+  let html = `<div class="card-panel"><h2>Table ${esc(t)} · hand ${n} ${rec.sealed ? '<span class="pill amber">sealed</span>' : v.ok ? '<span class="pill green">✓ fair</span>' : '<span class="pill red">✗ failed</span>'}</h2>`;
+  html += v.checks.map((c) => `<div class="check"><span class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'}</span><span>${esc(c.label)}${c.detail ? `<br><span class="mono muted">${esc(c.detail)}</span>` : ''}</span></div>`).join('');
+  const d = await drandCheck(rec);
+  if (d) html += `<div class="check"><span class="${d.ok ? 'ok' : 'no'}">${d.ok ? '✓' : '✗'}</span><span>${d.relay ? `drand's own server (${esc(new URL(d.relay).host)}) ${d.ok ? 'confirms' : 'does NOT match'} round ${rec.drand.round}` : 'Could not reach drand to confirm the round'}</span></div>`;
+  if (rec.sealed) html += `<p class="muted small">The table keeps this hand sealed until the game ends, so folded cards stay private. The fingerprint it must match is already fixed: <span class="mono">${rec.commit}</span></p>`;
+  if (v.deck) {
+    const used = new Map();
+    const names = rec.names || {};
+    (rec.dealOrder || []).forEach((s) => (v.layout.holes[s] || []).forEach((c) => used.set(c, (names[s]?.name || 'Seat ' + (+s + 1)).slice(0, 6))));
+    (rec.board || []).forEach((c) => used.set(c, 'board'));
+    v.layout.burns.slice(0, rec.board.length > 3 ? rec.board.length - 2 : rec.board.length ? 1 : 0).forEach((c) => used.set(c, 'burn'));
+    html += `<p class="small muted" style="margin-top:14px">The whole deck in dealt order (top first):</p><div class="deckgrid">${v.deck.map((c) => card(c, used.has(c) ? 'used' : '', used.get(c) || '')).join('')}</div>`;
+  }
+  html += `<details style="margin-top:14px"><summary class="small">Raw record</summary><pre class="mono" style="white-space:pre-wrap">${esc(JSON.stringify({ ...rec, log: undefined, deck: undefined }, null, 1))}</pre></details></div>`;
+  return html;
+}
+
+async function run() {
+  const t = ($('#t').value || '').trim().toUpperCase();
+  const n = ($('#h').value || '').trim();
+  const out = $('#out');
+  if (!/^[A-Z0-9]{6}$/.test(t)) { out.innerHTML = ''; return; }
+  out.innerHTML = '<div class="card-panel">Checking…</div>';
+  if (n) { out.innerHTML = await one(t, Number(n)); return; }
+  const r = await fetch(`/api/t/${t}/hands`);
+  if (!r.ok) { out.innerHTML = '<div class="card-panel">No table with that code.</div>'; return; }
+  const { hands, settings } = await r.json();
+  let html = `<div class="card-panel"><h2>${esc(settings.name)} · ${hands.length} hand${hands.length === 1 ? '' : 's'}</h2><div id="sum" class="muted small">Checking every opened hand…</div><table><tr><th>Hand</th><th>Winners</th><th>Result</th></tr>`;
+  html += hands.map((x) => `<tr><td><a href="?t=${t}&h=${x.no}">${x.no}</a></td><td>${esc(x.winners)}</td><td id="r${x.no}">${x.revealed ? '…' : '<span class="pill amber">sealed</span>'}</td></tr>`).join('');
+  out.innerHTML = html + '</table></div>';
+  let ok = 0, bad = 0;
+  for (const x of hands.filter((x) => x.revealed)) {
+    const rec = await (await fetch(`/api/t/${t}/hands/${x.no}`)).json();
+    const v = await verifyHand(rec);
+    v.ok ? ok++ : bad++;
+    document.getElementById('r' + x.no).innerHTML = v.ok ? '<span class="pill green">✓ fair</span>' : '<span class="pill red">✗ failed</span>';
+  }
+  $('#sum').innerHTML = `<b>${ok}</b> opened hand${ok === 1 ? '' : 's'} checked and fair${bad ? `, <b style="color:var(--danger)">${bad} failed</b>` : ''}. ${hands.length - ok - bad} still sealed.`;
+}
+run();
+</script>
+</body>
+</html>

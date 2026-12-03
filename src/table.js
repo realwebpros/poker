@@ -1,0 +1,590 @@
+// One poker table = one Durable Object. It holds the whole game, talks to every player over a
+// WebSocket, deals each hand with the provably fair shuffle, and keeps every hand's proof.
+import { DurableObject } from 'cloudflare:workers';
+import { nextDeal, startHand, act, legal, timeoutAction, pot } from '../public/js/engine.js';
+import { DRAND, roundAt, roundTime, randomHex, sha256Hex, hexToBytes, shuffleDeck } from '../public/js/shuffle.js';
+
+const IDLE_REVEAL_MS = 30 * 60 * 1000; // sealed proofs open after 30 quiet minutes
+const DELETE_AFTER_MS = 45 * 24 * 3600 * 1000; // an untouched table is removed after 45 days
+const PAUSE_AFTER_FOLD = 2500;
+const PAUSE_AFTER_SHOWDOWN = 6000;
+const KEEP_HANDS = 1000;
+const MAX_CHAT = 40;
+
+export const BLIND_LADDER = [
+  [5, 10], [10, 20], [15, 30], [25, 50], [50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [300, 600],
+  [400, 800], [500, 1000], [700, 1400], [1000, 2000], [1500, 3000], [2000, 4000], [3000, 6000], [5000, 10000],
+  [7500, 15000], [10000, 20000], [15000, 30000], [25000, 50000],
+];
+
+export function cleanSettings(input = {}) {
+  const num = (v, lo, hi, d) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const mode = input.mode === 'tourney' ? 'tourney' : 'cash';
+  const bb = num(input.bb, 2, 100000, 20);
+  const s = {
+    name: cleanText(input.name, 40) || (mode === 'tourney' ? 'Tournament' : 'Friday game'),
+    mode,
+    bb,
+    sb: num(input.sb, 1, bb, Math.max(1, Math.floor(bb / 2))),
+    startStack: num(input.startStack, bb * 10, bb * 10000, bb * 100),
+    maxSeats: num(input.maxSeats, 2, 9, 9),
+    turnSeconds: [15, 20, 30, 45, 60, 90].includes(Number(input.turnSeconds)) ? Number(input.turnSeconds) : 30,
+    proofs: input.proofs === 'hand' ? 'hand' : 'end',
+    public: !!input.public,
+    levelMinutes: num(input.levelMinutes, 2, 60, 10),
+  };
+  if (mode === 'tourney') {
+    // The ladder starts at the chosen big blind.
+    const start = BLIND_LADDER.findIndex(([, b]) => b >= bb);
+    s.schedule = BLIND_LADDER.slice(start < 0 ? 0 : start);
+    [s.sb, s.bb] = s.schedule[0];
+  }
+  return s;
+}
+
+function cleanText(v, max) {
+  return String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+export class Table extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.env = env;
+    this.T = null;
+    this.dealing = false;
+    ctx.blockConcurrencyWhile(async () => { this.T = (await ctx.storage.get('T')) || null; });
+  }
+
+  // ---------- HTTP (from the Worker) ----------
+  async fetch(request) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (path === '/init' && request.method === 'POST') {
+      if (this.T) return json({ error: 'taken' }, 409);
+      const body = await request.json();
+      const settings = cleanSettings(body.settings);
+      this.T = {
+        id: body.code, created: Date.now(), hostPid: body.pid, auth: { [body.pid]: body.tokenHash },
+        settings, seats: new Array(settings.maxSeats).fill(null), button: -1, handNo: 0, hand: null,
+        status: settings.mode === 'tourney' ? 'waiting' : 'running',
+        pending: null, nextAt: null, deadline: null, lastActivity: Date.now(),
+        tourney: settings.mode === 'tourney' ? { elapsedMs: 0, runningSince: null, places: [] } : null,
+        chat: [], history: [], sealed: [], notice: null,
+      };
+      await this.save();
+      return json({ ok: true });
+    }
+    if (!this.T) return json({ error: 'No table with that code' }, 404);
+    if (path === '/info') return json(this.publicInfo());
+    if (path === '/ws') return this.connect(request, url);
+    if (path === '/hands') return json({ table: this.T.id, settings: this.T.settings, hands: this.T.history.slice().reverse() });
+    const m = path.match(/^\/hands\/(\d+)$/);
+    if (m) {
+      const rec = await this.ctx.storage.get(handKey(Number(m[1])));
+      if (!rec) return json({ error: 'No such hand' }, 404);
+      return json(rec.revealed ? rec : sealedView(rec));
+    }
+    return json({ error: 'not found' }, 404);
+  }
+
+  publicInfo() {
+    const T = this.T;
+    return {
+      id: T.id, name: T.settings.name, mode: T.settings.mode, sb: T.settings.sb, bb: T.settings.bb,
+      maxSeats: T.settings.maxSeats, players: T.seats.filter(Boolean).length, status: T.status, public: T.settings.public,
+    };
+  }
+
+  async connect(request, url) {
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
+    const pid = cleanId(url.searchParams.get('pid'));
+    const token = url.searchParams.get('token') || '';
+    if (!pid || token.length < 20) return new Response('bad identity', { status: 400 });
+    const hash = await sha256Hex(token);
+    const known = this.T.auth[pid];
+    if (known && known !== hash) return new Response('identity mismatch', { status: 403 });
+    if (!known) { this.T.auth[pid] = hash; }
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], [pid]);
+    pair[1].serializeAttachment({ pid });
+    this.touch();
+    await this.save();
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  // ---------- WebSocket messages ----------
+  async webSocketMessage(ws, raw) {
+    if (!this.T) return;
+    const { pid } = ws.deserializeAttachment() || {};
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    const err = (text) => ws.send(JSON.stringify({ t: 'error', text }));
+    const T = this.T;
+    const seatIdx = T.seats.findIndex((s) => s && s.pid === pid);
+    const seat = seatIdx >= 0 ? T.seats[seatIdx] : null;
+    const isHost = pid === T.hostPid;
+    const inLiveHand = T.hand && T.hand.street !== 'done' && seatIdx >= 0 && T.hand.players[seatIdx] && !T.hand.players[seatIdx].folded;
+    this.touch();
+
+    switch (msg.t) {
+      case 'ping': ws.send(JSON.stringify({ t: 'pong', now: Date.now() })); return;
+      case 'hello': break;
+
+      case 'seed': {
+        if (!T.pending || msg.hand !== T.pending.no || !seat) return;
+        if (typeof msg.seed !== 'string' || !/^[0-9a-f]{32,64}$/.test(msg.seed)) return;
+        if (!T.pending.clientSeeds[pid]) T.pending.clientSeeds[pid] = msg.seed;
+        await this.save();
+        return;
+      }
+
+      case 'sit': {
+        const name = cleanText(msg.name, 20);
+        if (!name) return err('Pick a name first');
+        if (seat) return err('You already have a seat');
+        const i = Number(msg.seat);
+        if (!(i >= 0 && i < T.seats.length) || T.seats[i]) return err('That seat is taken');
+        if (T.settings.mode === 'tourney' && T.status !== 'waiting') return err('This tournament has started. You can watch.');
+        T.seats[i] = { pid, name, stack: T.settings.startStack, buyIns: 1, away: false, timeouts: 0, sitOut: false };
+        break;
+      }
+
+      case 'stand': {
+        if (!seat) return;
+        if (T.settings.mode === 'tourney' && T.status !== 'waiting' && T.status !== 'finished') {
+          seat.away = true; // in a tournament you keep your chips and get folded automatically
+        } else if (inLiveHand) {
+          seat.leaving = true; // folded when it is their turn, removed when the hand ends
+          this.afterAction();
+        } else {
+          T.seats[seatIdx] = null;
+        }
+        break;
+      }
+
+      case 'away': {
+        if (!seat) return;
+        seat.away = !!msg.on;
+        seat.timeouts = 0;
+        break;
+      }
+
+      case 'rebuy': {
+        if (!seat || T.settings.mode !== 'cash') return;
+        if (inLiveHand) return err('Wait for this hand to finish');
+        if (seat.stack > 0) return err('You still have chips');
+        seat.stack = T.settings.startStack;
+        seat.buyIns += 1;
+        seat.away = false;
+        break;
+      }
+
+      case 'act': {
+        if (!T.hand || T.hand.toAct !== seatIdx || seatIdx < 0) return err('Not your turn');
+        const r = act(T, seatIdx, { type: msg.type, to: msg.to });
+        if (!r.ok) return err(r.error);
+        seat.timeouts = 0;
+        if (seat.away) seat.away = false;
+        this.afterAction();
+        break;
+      }
+
+      case 'chat': {
+        const text = cleanText(msg.text, 200);
+        const name = seat ? seat.name : cleanText(msg.name, 20) || 'Watcher';
+        const last = T.chat[T.chat.length - 1];
+        if (!text || (last && last.pid === pid && Date.now() - last.at < 700)) return;
+        T.chat.push({ pid, name, text, at: Date.now() });
+        if (T.chat.length > MAX_CHAT) T.chat.shift();
+        break;
+      }
+
+      // ----- host -----
+      case 'start': {
+        if (!isHost) return;
+        if (T.status === 'waiting' && T.settings.mode === 'tourney') {
+          if (T.seats.filter(Boolean).length < 2) return err('Need at least two players');
+          T.status = 'running';
+          T.tourney.runningSince = Date.now();
+        } else if (T.status === 'paused') {
+          T.status = 'running';
+          if (T.tourney) T.tourney.runningSince = Date.now();
+        }
+        break;
+      }
+      case 'pause': {
+        if (!isHost || T.status !== 'running') return;
+        T.status = 'paused';
+        if (T.tourney && T.tourney.runningSince) {
+          T.tourney.elapsedMs += Date.now() - T.tourney.runningSince;
+          T.tourney.runningSince = null;
+        }
+        if (T.pending && !this.dealing) { T.pending = null; T.nextAt = null; } // never dealt, so nothing to prove
+        break;
+      }
+      case 'blinds': {
+        if (!isHost || T.settings.mode !== 'cash') return;
+        const bb = Math.floor(Number(msg.bb));
+        if (!(bb >= 2 && bb <= 100000)) return err('Bad blinds');
+        T.settings.bb = bb;
+        T.settings.sb = Math.max(1, Math.floor(bb / 2));
+        T.notice = `Blinds are now ${T.settings.sb}/${T.settings.bb} from the next hand`;
+        break;
+      }
+      case 'kick': {
+        if (!isHost) return;
+        const i = Number(msg.seat);
+        const s = T.seats[i];
+        if (!s || s.pid === T.hostPid) return;
+        if (T.hand && T.hand.street !== 'done' && T.hand.players[i] && !T.hand.players[i].folded) {
+          s.leaving = true;
+          this.afterAction();
+        } else T.seats[i] = null;
+        break;
+      }
+      case 'reveal': {
+        if (!isHost) return;
+        await this.revealAll();
+        break;
+      }
+      case 'reset': { // play again with the same people (tournament) or fresh stacks (cash)
+        if (!isHost || (T.hand && T.hand.street !== 'done')) return err('Finish the hand first');
+        await this.revealAll();
+        for (const s of T.seats) if (s) { s.stack = T.settings.startStack; s.buyIns = 1; s.place = null; s.away = false; }
+        T.hand = null;
+        T.button = -1;
+        if (T.settings.mode === 'tourney') {
+          [T.settings.sb, T.settings.bb] = T.settings.schedule[0];
+          T.tourney = { elapsedMs: 0, runningSince: null, places: [] };
+          T.status = 'waiting';
+        }
+        break;
+      }
+      default: return;
+    }
+    await this.settle();
+  }
+
+  // Every change ends here: reveal if due, line up the next hand, save, set the alarm, tell everyone.
+  async settle() {
+    if (this.needReveal) { this.needReveal = false; await this.revealAll(); }
+    await this.maybePrepare();
+    await this.save();
+    await this.schedule();
+    this.broadcast();
+  }
+
+  async webSocketClose(ws) {
+    try { ws.close(); } catch {}
+    this.broadcast();
+  }
+  async webSocketError() { this.broadcast(); }
+
+  // ---------- the game clock ----------
+  async alarm() {
+    if (!this.T) return;
+    const T = this.T;
+    const now = Date.now();
+    if (T.pending && T.nextAt && now >= T.nextAt - 50) await this.deal();
+    if (T.hand && T.hand.street !== 'done' && T.deadline && now >= T.deadline - 50) {
+      const seatIdx = T.hand.toAct;
+      const s = T.seats[seatIdx];
+      timeoutAction(T, seatIdx);
+      if (s) { s.timeouts = (s.timeouts || 0) + 1; if (s.timeouts >= 2) s.away = true; }
+      this.afterAction();
+    }
+    if (now - T.lastActivity > IDLE_REVEAL_MS && T.sealed.length) await this.revealAll();
+    if (now - T.lastActivity > DELETE_AFTER_MS) {
+      await this.ctx.storage.deleteAll();
+      this.T = null;
+      return;
+    }
+    await this.settle();
+  }
+
+  async schedule() {
+    const T = this.T;
+    const times = [];
+    if (T.pending && T.nextAt) times.push(T.nextAt);
+    if (T.hand && T.hand.street !== 'done' && T.deadline) times.push(T.deadline);
+    if (T.sealed.length) times.push(T.lastActivity + IDLE_REVEAL_MS + 1000);
+    times.push(T.lastActivity + DELETE_AFTER_MS + 1000);
+    await this.ctx.storage.setAlarm(Math.max(Date.now() + 10, Math.min(...times)));
+  }
+
+  // Step 1 of a hand: lock in the server's secret and pick a future drand round, before anything is known.
+  async maybePrepare() {
+    const T = this.T;
+    if (!T || T.status !== 'running' || T.pending || this.dealing) return;
+    if (T.hand && T.hand.street !== 'done') return;
+    this.applyAway();
+    if (!nextDeal(T)) return;
+    const serverSeed = randomHex(32);
+    const now = Date.now();
+    let pause = 0;
+    if (T.hand && T.hand.street === 'done') {
+      pause = (T.hand.result && !T.hand.result.byFold ? PAUSE_AFTER_SHOWDOWN : PAUSE_AFTER_FOLD) - (now - (T.hand.endedAt || now));
+    }
+    const committedRound = roundAt(now);
+    const dealAfter = now + Math.max(pause, 1500);
+    let drandRound = committedRound + 1;
+    while (roundTime(drandRound) < dealAfter) drandRound++;
+    const commit = await sha256Hex(hexToBytes(serverSeed));
+    T.pending = { no: T.handNo + 1, serverSeed, commit, committedRound, drandRound, clientSeeds: {} };
+    T.nextAt = roundTime(drandRound) + 400;
+  }
+
+  // In a cash game, players marked away sit out (not dealt). In a tournament they are dealt and auto-folded.
+  applyAway() {
+    const T = this.T;
+    for (const s of T.seats) if (s) s.sitOut = T.settings.mode === 'cash' ? !!s.away : false;
+    return true;
+  }
+
+  // Step 2: the drand round is out. Mix everything, shuffle, deal.
+  async deal() {
+    const T = this.T;
+    if (this.dealing || !T.pending) return;
+    this.dealing = true;
+    try {
+      const p = T.pending;
+      if (T.settings.mode === 'tourney') this.updateLevel();
+      this.applyAway();
+      const plan = nextDeal(T);
+      if (!plan || T.status !== 'running') { T.pending = null; T.nextAt = null; return; }
+      const drand = await fetchDrand(p.drandRound);
+      const clientSeeds = { ...p.clientSeeds };
+      const deck = await shuffleDeck({
+        serverSeed: p.serverSeed, tableId: T.id, handNo: p.no, drandRound: p.drandRound,
+        drandRandomness: drand ? drand.randomness : null, clientSeeds,
+      });
+      const startStacks = {};
+      for (const s of plan.dealOrder) startStacks[s] = T.seats[s].stack;
+      T.handNo = p.no;
+      startHand(T, { deck, handNo: p.no, plan });
+      const h = T.hand;
+      h.startStacks = startStacks;
+      h.blinds = { sb: T.settings.sb, bb: T.settings.bb };
+      h.startedAt = Date.now();
+      h.proof = { commit: p.commit, committedRound: p.committedRound, serverSeed: p.serverSeed, drand, clientSeeds, drandRound: p.drandRound };
+      h.names = Object.fromEntries(plan.dealOrder.map((s) => [s, { pid: T.seats[s].pid, name: T.seats[s].name }]));
+      T.pending = null;
+      T.nextAt = null;
+      T.notice = null;
+      this.afterAction();
+    } finally {
+      this.dealing = false;
+    }
+  }
+
+  updateLevel() {
+    const T = this.T;
+    const t = T.tourney;
+    const elapsed = t.elapsedMs + (t.runningSince ? Date.now() - t.runningSince : 0);
+    const lvl = Math.min(Math.floor(elapsed / (T.settings.levelMinutes * 60000)), T.settings.schedule.length - 1);
+    if (lvl !== t.level) {
+      if (t.level != null) T.notice = `Blinds up: ${T.settings.schedule[lvl][0]}/${T.settings.schedule[lvl][1]}`;
+      t.level = lvl;
+    }
+    [T.settings.sb, T.settings.bb] = T.settings.schedule[lvl];
+  }
+
+  // After any action: auto-act for away players, set the clock, or wrap up a finished hand.
+  afterAction() {
+    const T = this.T;
+    const h = T.hand;
+    let guard = 0;
+    while (h && h.street !== 'done' && guard++ < 50) {
+      const s = T.seats[h.toAct];
+      if (s && s.leaving) act(T, h.toAct, { type: 'fold' });
+      else if (s && s.away) timeoutAction(T, h.toAct);
+      else break;
+    }
+    if (h && h.street !== 'done') {
+      T.deadline = Date.now() + T.settings.turnSeconds * 1000;
+    } else {
+      T.deadline = null;
+      if (h && !h.endedAt) this.endHand();
+    }
+  }
+
+  endHand() {
+    const T = this.T;
+    const h = T.hand;
+    h.endedAt = Date.now();
+    const rec = {
+      v: 1, table: T.id, hand: h.no, mode: T.settings.mode, blinds: h.blinds,
+      commit: h.proof.commit, committedRound: h.proof.committedRound, serverSeed: h.proof.serverSeed,
+      drand: h.proof.drand, clientSeeds: h.proof.clientSeeds,
+      button: h.button, dealOrder: h.dealOrder, names: h.names,
+      holes: Object.fromEntries(h.dealOrder.map((s) => [s, h.players[s].hole])),
+      board: h.board, deck: h.deck, log: h.log, result: h.result,
+      startedAt: h.startedAt, endedAt: h.endedAt, revealed: T.settings.proofs === 'hand',
+    };
+    this.ctx.storage.put(handKey(h.no), rec);
+    if (!rec.revealed) T.sealed.push(h.no);
+    const winners = Object.entries(h.result.won).map(([s, n]) => `${h.names[s].name} +${n}`).join(', ');
+    T.history.push({ no: h.no, at: h.endedAt, winners, revealed: rec.revealed, board: h.board });
+    if (T.history.length > 300) T.history.shift();
+    if (h.no > KEEP_HANDS) this.ctx.storage.delete(handKey(h.no - KEEP_HANDS));
+
+    // Tournament: who busted, and in what place. A bigger stack at the start of the hand places higher.
+    if (T.settings.mode === 'tourney') {
+      const busted = h.dealOrder.filter((s) => T.seats[s] && T.seats[s].stack === 0 && !T.seats[s].place)
+        .sort((a, b) => h.startStacks[b] - h.startStacks[a]);
+      const alive = T.seats.filter((s) => s && s.stack > 0);
+      busted.forEach((s, i) => {
+        const place = alive.length + 1 + i;
+        T.seats[s].place = place;
+        T.tourney.places.push({ place, name: T.seats[s].name, pid: T.seats[s].pid });
+      });
+      if (alive.length === 1) {
+        const w = alive[0];
+        w.place = 1;
+        T.tourney.places.push({ place: 1, name: w.name, pid: w.pid });
+        T.status = 'finished';
+        if (T.tourney.runningSince) { T.tourney.elapsedMs += Date.now() - T.tourney.runningSince; T.tourney.runningSince = null; }
+        T.notice = `${w.name} wins the tournament!`;
+        this.needReveal = true;
+      }
+    }
+    for (let i = 0; i < T.seats.length; i++) if (T.seats[i] && T.seats[i].leaving) T.seats[i] = null;
+  }
+
+  async revealAll() {
+    const T = this.T;
+    for (const no of T.sealed) {
+      const rec = await this.ctx.storage.get(handKey(no));
+      if (rec) { rec.revealed = true; await this.ctx.storage.put(handKey(no), rec); }
+      const hh = T.history.find((x) => x.no === no);
+      if (hh) hh.revealed = true;
+    }
+    T.sealed = [];
+    await this.save();
+  }
+
+  touch() { this.T.lastActivity = Date.now(); }
+
+  async save() {
+    if (this.T) await this.ctx.storage.put('T', this.T);
+  }
+
+  // ---------- what each person may see ----------
+  view(pid, connected) {
+    const T = this.T;
+    const h = T.hand;
+    const mySeat = T.seats.findIndex((s) => s && s.pid === pid);
+    const seats = T.seats.map((s, i) => s && {
+      name: s.name, stack: s.stack, away: !!s.away, buyIns: s.buyIns, place: s.place || null,
+      connected: connected.has(s.pid), host: s.pid === T.hostPid, me: i === mySeat,
+    });
+    let hand = null;
+    if (h) {
+      const players = {};
+      for (const s of h.dealOrder) {
+        const p = h.players[s];
+        const shown = h.result && h.result.shown[s];
+        players[s] = {
+          committed: h.street === 'done' ? 0 : p.committed, total: p.total, folded: p.folded, allIn: p.allIn,
+          hole: s === mySeat || shown ? p.hole : null,
+        };
+      }
+      hand = {
+        no: h.no, button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, street: h.street, board: h.board,
+        pot: pot(h), currentBet: h.currentBet, toAct: h.toAct, deadline: T.deadline, players,
+        result: h.result && { pots: h.result.pots, won: h.result.won, hands: h.result.hands, byFold: h.result.byFold },
+        last: h.log.slice(-12), blinds: h.blinds, names: h.names,
+        commit: h.proof.commit, drandRound: h.proof.drandRound, drandOk: !!h.proof.drand,
+        mySeedIn: !!h.proof.clientSeeds[pid],
+      };
+    }
+    const t = T.tourney;
+    let tourney = null;
+    if (t) {
+      const elapsed = t.elapsedMs + (t.runningSince ? Date.now() - t.runningSince : 0);
+      const lvlMs = T.settings.levelMinutes * 60000;
+      const lvl = Math.min(Math.floor(elapsed / lvlMs), T.settings.schedule.length - 1);
+      const next = T.settings.schedule[lvl + 1];
+      tourney = {
+        level: lvl + 1, sb: T.settings.schedule[lvl][0], bb: T.settings.schedule[lvl][1],
+        next: next || null, levelEndsIn: next ? lvlMs - (elapsed % lvlMs) : null, running: !!t.runningSince,
+        places: t.places.slice().sort((a, b) => a.place - b.place), left: T.seats.filter((s) => s && s.stack > 0).length,
+      };
+    }
+    return {
+      t: 'state', now: Date.now(),
+      me: { pid, seat: mySeat, host: pid === T.hostPid },
+      table: {
+        id: T.id, settings: { ...T.settings, schedule: undefined }, status: T.status, seats, handNo: T.handNo,
+        notice: T.notice, watchers: Math.max(0, connected.size - T.seats.filter((s) => s && connected.has(s.pid)).length),
+      },
+      hand,
+      legal: h && mySeat >= 0 ? legal(T, mySeat) : null,
+      pending: T.pending && T.pending.commit ? { no: T.pending.no, commit: T.pending.commit, drandRound: T.pending.drandRound, dealAt: T.nextAt } : null,
+      tourney,
+      chat: T.chat.slice(-25),
+      proofs: { sealed: T.sealed.length, latest: T.history.length ? T.history[T.history.length - 1].no : 0, revealedUpTo: lastRevealed(T) },
+    };
+  }
+
+  broadcast() {
+    if (!this.T) return;
+    const sockets = this.ctx.getWebSockets();
+    const connected = new Set(sockets.map((ws) => (ws.deserializeAttachment() || {}).pid).filter(Boolean));
+    for (const ws of sockets) {
+      const { pid } = ws.deserializeAttachment() || {};
+      try { ws.send(JSON.stringify(this.view(pid, connected))); } catch {}
+    }
+    this.lobbyUpdate();
+  }
+
+  lobbyUpdate() {
+    const T = this.T;
+    if (!T.settings.public || !this.env.LOBBY) return;
+    const info = this.publicInfo();
+    const key = JSON.stringify(info);
+    if (key === this.lastLobby) return;
+    this.lastLobby = key;
+    const stub = this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby'));
+    stub.fetch('https://lobby/update', { method: 'POST', body: key }).catch(() => {});
+  }
+}
+
+function lastRevealed(T) {
+  for (let i = T.history.length - 1; i >= 0; i--) if (T.history[i].revealed) return T.history[i].no;
+  return 0;
+}
+
+const handKey = (n) => `hand:${String(n).padStart(7, '0')}`;
+const cleanId = (v) => (typeof v === 'string' && /^[a-z0-9]{8,40}$/.test(v) ? v : null);
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+
+// Before the secret is revealed: show only what everyone at the table already saw.
+function sealedView(rec) {
+  const shown = (rec.result && rec.result.shown) || {};
+  return {
+    v: rec.v, table: rec.table, hand: rec.hand, mode: rec.mode, blinds: rec.blinds, sealed: true,
+    commit: rec.commit, committedRound: rec.committedRound, drand: rec.drand, clientSeeds: rec.clientSeeds,
+    button: rec.button, dealOrder: rec.dealOrder, names: rec.names, holes: shown, board: rec.board,
+    log: rec.log, result: rec.result, startedAt: rec.startedAt, endedAt: rec.endedAt,
+  };
+}
+
+// Ask drand relays for a round. Checks the number really comes from its signature.
+async function fetchDrand(round) {
+  const deadline = Date.now() + 9000;
+  while (Date.now() < deadline) {
+    for (const relay of DRAND.relays) {
+      try {
+        const r = await fetch(`${relay}/${DRAND.chain}/public/${round}`, { signal: AbortSignal.timeout(2500) });
+        if (!r.ok) continue;
+        const j = await r.json();
+        if (j.round !== round || !/^[0-9a-f]+$/.test(j.signature || '')) continue;
+        if ((await sha256Hex(hexToBytes(j.signature))) !== j.randomness) continue;
+        return { round: j.round, randomness: j.randomness, signature: j.signature };
+      } catch {}
+    }
+    await new Promise((res) => setTimeout(res, 700));
+  }
+  return null;
+}

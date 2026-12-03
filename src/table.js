@@ -19,7 +19,7 @@ export const BLIND_LADDER = [
 
 export function cleanSettings(input = {}) {
   const num = (v, lo, hi, d) => { const n = Math.floor(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-  const mode = input.mode === 'tourney' ? 'tourney' : 'cash';
+  const mode = ['tourney', 'mtt'].includes(input.mode) ? input.mode : 'cash';
   const bb = num(input.bb, 2, 100000, 20);
   const s = {
     name: cleanText(input.name, 40) || (mode === 'tourney' ? 'Tournament' : 'Friday game'),
@@ -33,7 +33,7 @@ export function cleanSettings(input = {}) {
     public: !!input.public,
     levelMinutes: num(input.levelMinutes, 2, 60, 10),
   };
-  if (mode === 'tourney') {
+  if (mode !== 'cash') {
     // The ladder starts at the chosen big blind.
     const start = BLIND_LADDER.findIndex(([, b]) => b >= bb);
     s.schedule = BLIND_LADDER.slice(start < 0 ? 0 : start);
@@ -42,7 +42,19 @@ export function cleanSettings(input = {}) {
   return s;
 }
 
-function cleanText(v, max) {
+// Which blind level a tournament clock is at.
+export function levelInfo(clock, settings, now = Date.now()) {
+  const elapsed = clock.elapsedMs + (clock.runningSince ? now - clock.runningSince : 0);
+  const lvlMs = settings.levelMinutes * 60000;
+  const lvl = Math.min(Math.floor(elapsed / lvlMs), settings.schedule.length - 1);
+  const next = settings.schedule[lvl + 1];
+  return {
+    lvl, level: lvl + 1, sb: settings.schedule[lvl][0], bb: settings.schedule[lvl][1], next: next || null,
+    levelEndsIn: next ? lvlMs - (elapsed % lvlMs) : null, running: !!clock.runningSince,
+  };
+}
+
+export function cleanText(v, max) {
   return String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
@@ -76,7 +88,24 @@ export class Table extends DurableObject {
       await this.save();
       return json({ ok: true });
     }
+    if (path === '/mtt/init' && request.method === 'POST') {
+      // A table of a multi-table tournament: players and chips come from the tournament.
+      if (this.T) return json({ error: 'taken' }, 409);
+      const b = await request.json();
+      const settings = { ...b.settings, maxSeats: b.settings.tableSize, public: false };
+      const seats = new Array(settings.maxSeats).fill(null);
+      this.T = {
+        id: b.code, created: Date.now(), hostPid: null, auth: {}, settings, seats, button: -1, handNo: 0, hand: null,
+        status: b.status, pending: null, nextAt: null, deadline: null, lastActivity: Date.now(),
+        tourney: { ...b.clock, places: [] }, chat: [], history: [], sealed: [], notice: null,
+        mtt: { code: b.tourney, no: b.no, left: b.left, tables: b.tables, moved: {}, out: {}, reportDue: false, stuckSent: false, retryAt: null },
+      };
+      this.addPlayers(b.players);
+      await this.save();
+      return json({ ok: true });
+    }
     if (!this.T) return json({ error: 'No table with that code' }, 404);
+    if (path.startsWith('/mtt/') && this.T.mtt) return this.mttMessage(path, await request.json());
     if (path === '/info') return json(this.publicInfo());
     if (path === '/ws') return this.connect(request, url);
     if (path === '/hands') return json({ table: this.T.id, settings: this.T.settings, hands: this.T.history.slice().reverse() });
@@ -146,6 +175,7 @@ export class Table extends DurableObject {
         if (seat) return err('You already have a seat');
         const i = Number(msg.seat);
         if (!(i >= 0 && i < T.seats.length) || T.seats[i]) return err('That seat is taken');
+          if (T.mtt) return err('The tournament gives out the seats.');
         if (T.settings.mode === 'tourney' && T.status !== 'waiting') return err('This tournament has started. You can watch.');
         T.seats[i] = { pid, name, stack: T.settings.startStack, buyIns: 1, away: false, timeouts: 0, sitOut: false };
         break;
@@ -153,7 +183,7 @@ export class Table extends DurableObject {
 
       case 'stand': {
         if (!seat) return;
-        if (T.settings.mode === 'tourney' && T.status !== 'waiting' && T.status !== 'finished') {
+        if (T.mtt || (T.settings.mode === 'tourney' && T.status !== 'waiting' && T.status !== 'finished')) {
           seat.away = true; // in a tournament you keep your chips and get folded automatically
         } else if (inLiveHand) {
           seat.leaving = true; // folded when it is their turn, removed when the hand ends
@@ -269,8 +299,11 @@ export class Table extends DurableObject {
 
   // Every change ends here: reveal if due, line up the next hand, save, set the alarm, tell everyone.
   async settle() {
-    if (this.needReveal) { this.needReveal = false; await this.revealAll(); }
+    const M = this.T.mtt;
+    if (M && M.reportDue) await this.report();
     await this.maybePrepare();
+    if (M && M.reportDue && !M.retryAt) { await this.report(); await this.maybePrepare(); } // a stuck table asks right away
+    if (this.needReveal) { this.needReveal = false; await this.revealAll(); }
     await this.save();
     await this.schedule();
     this.broadcast();
@@ -309,6 +342,7 @@ export class Table extends DurableObject {
     const times = [];
     if (T.pending && T.nextAt) times.push(T.nextAt);
     if (T.hand && T.hand.street !== 'done' && T.deadline) times.push(T.deadline);
+    if (T.mtt && T.mtt.reportDue) times.push(T.mtt.retryAt || Date.now() + 3000);
     if (T.sealed.length) times.push(T.lastActivity + IDLE_REVEAL_MS + 1000);
     times.push(T.lastActivity + DELETE_AFTER_MS + 1000);
     await this.ctx.storage.setAlarm(Math.max(Date.now() + 10, Math.min(...times)));
@@ -319,8 +353,13 @@ export class Table extends DurableObject {
     const T = this.T;
     if (!T || T.status !== 'running' || T.pending || this.dealing) return;
     if (T.hand && T.hand.street !== 'done') return;
+    if (T.mtt && T.mtt.reportDue) return;
     this.applyAway();
-    if (!nextDeal(T)) return;
+    if (!nextDeal(T)) {
+      // A tournament table that cannot deal (one player left here) asks the tournament for company.
+      if (T.mtt && !T.mtt.stuckSent && T.seats.some(Boolean)) { T.mtt.stuckSent = true; T.mtt.reportDue = true; }
+      return;
+    }
     const serverSeed = randomHex(32);
     const now = Date.now();
     let pause = 0;
@@ -350,7 +389,7 @@ export class Table extends DurableObject {
     this.dealing = true;
     try {
       const p = T.pending;
-      if (T.settings.mode === 'tourney') this.updateLevel();
+      if (T.settings.mode !== 'cash') this.updateLevel();
       this.applyAway();
       const plan = nextDeal(T);
       if (!plan || T.status !== 'running') { T.pending = null; T.nextAt = null; return; }
@@ -382,8 +421,7 @@ export class Table extends DurableObject {
   updateLevel() {
     const T = this.T;
     const t = T.tourney;
-    const elapsed = t.elapsedMs + (t.runningSince ? Date.now() - t.runningSince : 0);
-    const lvl = Math.min(Math.floor(elapsed / (T.settings.levelMinutes * 60000)), T.settings.schedule.length - 1);
+    const { lvl } = levelInfo(t, T.settings);
     if (lvl !== t.level) {
       if (t.level != null) T.notice = `Blinds up: ${T.settings.schedule[lvl][0]}/${T.settings.schedule[lvl][1]}`;
       t.level = lvl;
@@ -430,6 +468,12 @@ export class Table extends DurableObject {
     if (T.history.length > 300) T.history.shift();
     if (h.no > KEEP_HANDS) this.ctx.storage.delete(handKey(h.no - KEEP_HANDS));
 
+    // Multi-table: the tournament gives out places and moves players, so report and wait for its answer.
+    if (T.mtt) {
+      T.mtt.busted = h.dealOrder.filter((s) => T.seats[s] && T.seats[s].stack === 0)
+        .sort((a, b) => h.startStacks[b] - h.startStacks[a]).map((s) => T.seats[s].pid);
+      T.mtt.reportDue = true;
+    }
     // Tournament: who busted, and in what place. A bigger stack at the start of the hand places higher.
     if (T.settings.mode === 'tourney') {
       const busted = h.dealOrder.filter((s) => T.seats[s] && T.seats[s].stack === 0 && !T.seats[s].place)
@@ -451,6 +495,95 @@ export class Table extends DurableObject {
       }
     }
     for (let i = 0; i < T.seats.length; i++) if (T.seats[i] && T.seats[i].leaving) T.seats[i] = null;
+  }
+
+  // ---------- multi-table tournament ----------
+  tourneyStub() { return this.env.TOURNEY.get(this.env.TOURNEY.idFromName(this.T.mtt.code)); }
+
+  addPlayers(players) {
+    const T = this.T;
+    for (const p of players || []) {
+      if (T.seats.some((s) => s && s.pid === p.pid)) continue;
+      const free = T.seats.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
+      if (!free.length) break;
+      const i = free[crypto.getRandomValues(new Uint32Array(1))[0] % free.length];
+      T.seats[i] = { pid: p.pid, name: p.name, stack: p.stack, buyIns: 1, away: !!p.away, timeouts: 0, sitOut: false };
+      if (p.tokenHash) T.auth[p.pid] = p.tokenHash;
+      delete T.mtt.moved[p.pid];
+    }
+    T.mtt.stuckSent = false;
+  }
+
+  // Tell the tournament how this table stands after a hand, then do what it says (places, moves).
+  async report() {
+    const T = this.T;
+    if (this.reporting) return;
+    this.reporting = true;
+    try {
+      const busted = T.mtt.busted || [];
+      // Who moves first if players must leave: the one due to post the big blind next, then onward.
+      const plan = nextDeal(T);
+      const order = plan ? [...plan.dealOrder.slice(1), plan.dealOrder[0]] : T.seats.map((s, i) => (s && s.stack > 0 ? i : -1)).filter((i) => i >= 0);
+      const body = {
+        table: T.id, handNo: T.handNo, busted,
+        stacks: Object.fromEntries(T.seats.filter(Boolean).map((s) => [s.pid, s.stack])),
+        order: order.map((i) => T.seats[i].pid),
+      };
+      let r;
+      try {
+        const res = await this.tourneyStub().fetch('https://tourney/report', { method: 'POST', body: JSON.stringify(body) });
+        if (!res.ok) throw new Error('report ' + res.status);
+        r = await res.json();
+      } catch (e) {
+        T.mtt.retryAt = Date.now() + 3000;
+        return;
+      }
+      T.mtt.reportDue = false;
+      T.mtt.retryAt = null;
+      T.mtt.busted = [];
+      for (const [pid, place] of Object.entries(r.places || {})) {
+        T.mtt.out[pid] = place;
+        const i = T.seats.findIndex((s) => s && s.pid === pid);
+        if (i >= 0 && T.seats[i].stack === 0) T.seats[i] = null;
+      }
+      this.applyMtt(r);
+    } finally {
+      this.reporting = false;
+    }
+  }
+
+  applyMtt(r) {
+    const T = this.T;
+    for (const m of r.moves || []) { // only ever sent between hands
+      const i = T.seats.findIndex((s) => s && s.pid === m.pid);
+      if (i >= 0) { T.seats[i] = null; T.mtt.moved[m.pid] = m.to; }
+    }
+    if (r.add && r.add.length) this.addPlayers(r.add);
+    if (r.left != null) T.mtt.left = r.left;
+    if (r.tables != null) T.mtt.tables = r.tables;
+    if (r.notice) T.notice = r.notice;
+    if (r.clock) { T.tourney.elapsedMs = r.clock.elapsedMs; T.tourney.runningSince = r.clock.runningSince; }
+    if (r.status && T.status !== 'finished') {
+      if (r.status === 'paused' && T.pending && !this.dealing) { T.pending = null; T.nextAt = null; }
+      T.status = r.status;
+    }
+    if (r.status === 'finished') {
+      const w = T.seats.find((s) => s && s.stack > 0);
+      if (w) w.place = 1;
+      this.needReveal = true;
+    }
+  }
+
+  async mttMessage(path, body) {
+    const T = this.T;
+    if (path === '/mtt/add') {
+      this.addPlayers(body.players);
+      if (body.notice) T.notice = body.notice;
+    } else if (path === '/mtt/update') {
+      this.applyMtt(body);
+    } else return json({ error: 'not found' }, 404);
+    await this.settle();
+    return json({ ok: true });
   }
 
   async revealAll() {
@@ -503,19 +636,19 @@ export class Table extends DurableObject {
     const t = T.tourney;
     let tourney = null;
     if (t) {
-      const elapsed = t.elapsedMs + (t.runningSince ? Date.now() - t.runningSince : 0);
-      const lvlMs = T.settings.levelMinutes * 60000;
-      const lvl = Math.min(Math.floor(elapsed / lvlMs), T.settings.schedule.length - 1);
-      const next = T.settings.schedule[lvl + 1];
+      const L = levelInfo(t, T.settings);
       tourney = {
-        level: lvl + 1, sb: T.settings.schedule[lvl][0], bb: T.settings.schedule[lvl][1],
-        next: next || null, levelEndsIn: next ? lvlMs - (elapsed % lvlMs) : null, running: !!t.runningSince,
+        level: L.level, sb: L.sb, bb: L.bb, next: L.next, levelEndsIn: L.levelEndsIn, running: L.running,
         places: t.places.slice().sort((a, b) => a.place - b.place), left: T.seats.filter((s) => s && s.stack > 0).length,
       };
+      if (T.mtt) Object.assign(tourney, { mtt: T.mtt.code, tableNo: T.mtt.no, tables: T.mtt.tables, left: T.mtt.left });
     }
     return {
       t: 'state', now: Date.now(),
-      me: { pid, seat: mySeat, host: pid === T.hostPid },
+      me: {
+        pid, seat: mySeat, host: pid === T.hostPid,
+        movedTo: T.mtt ? T.mtt.moved[pid] || null : null, out: T.mtt ? T.mtt.out[pid] || null : null,
+      },
       table: {
         id: T.id, settings: { ...T.settings, schedule: undefined }, status: T.status, seats, handNo: T.handNo,
         notice: T.notice, watchers: Math.max(0, connected.size - T.seats.filter((s) => s && connected.has(s.pid)).length),

@@ -1,0 +1,381 @@
+// One multi-table tournament = one Durable Object. It takes sign-ups, seats everyone across tables,
+// runs the blind clock, gives out places, and moves players between tables as people go out.
+// The tables themselves are ordinary Table objects (mode 'mtt') that report here after every hand.
+import { DurableObject } from 'cloudflare:workers';
+import { cleanSettings, cleanText, levelInfo } from './table.js';
+import { sha256Hex } from '../public/js/shuffle.js';
+
+const DELETE_AFTER_MS = 45 * 24 * 3600 * 1000;
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+const cleanId = (v) => (typeof v === 'string' && /^[a-z0-9]{8,40}$/.test(v) ? v : null);
+
+export function cleanTourneySettings(input = {}) {
+  const s = cleanSettings({ ...input, mode: 'mtt' });
+  s.tableSize = [6, 9].includes(Number(input.tableSize)) ? Number(input.tableSize) : 9;
+  s.maxPlayers = Math.min(90, Math.max(2, Math.floor(Number(input.maxPlayers)) || 90));
+  s.name = cleanText(input.name, 40) || 'Big tournament';
+  delete s.maxSeats;
+  return s;
+}
+
+export class Tourney extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.env = env;
+    this.M = null;
+    ctx.blockConcurrencyWhile(async () => { this.M = (await ctx.storage.get('M')) || null; });
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (path === '/init' && request.method === 'POST') {
+      if (this.M) return json({ error: 'taken' }, 409);
+      const b = await request.json();
+      this.M = {
+        id: b.code, created: Date.now(), hostPid: b.pid, auth: { [b.pid]: b.tokenHash },
+        settings: cleanTourneySettings(b.settings), status: 'waiting', players: {}, tables: {},
+        clock: { elapsedMs: 0, runningSince: null }, places: [], outbox: [], lastActivity: Date.now(), notice: null,
+      };
+      await this.save();
+      return json({ ok: true });
+    }
+    if (!this.M) return json({ error: 'No tournament with that code' }, 404);
+    if (path === '/info') return json(this.publicInfo());
+    if (path === '/ws') return this.connect(request, url);
+    if (path === '/report' && request.method === 'POST') return json(await this.report(await request.json()));
+    return json({ error: 'not found' }, 404);
+  }
+
+  publicInfo() {
+    const M = this.M;
+    return {
+      id: M.id, name: M.settings.name, mode: 'mtt', sb: M.settings.sb, bb: M.settings.bb, maxSeats: M.settings.maxPlayers,
+      players: Object.keys(M.players).length, status: M.status, public: M.settings.public && M.status === 'waiting',
+    };
+  }
+
+  async connect(request, url) {
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
+    const pid = cleanId(url.searchParams.get('pid'));
+    const token = url.searchParams.get('token') || '';
+    if (!pid || token.length < 20) return new Response('bad identity', { status: 400 });
+    const hash = await sha256Hex(token);
+    const known = this.M.auth[pid];
+    if (known && known !== hash) return new Response('identity mismatch', { status: 403 });
+    if (!known) this.M.auth[pid] = hash;
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1], [pid]);
+    pair[1].serializeAttachment({ pid });
+    this.M.lastActivity = Date.now();
+    await this.save();
+    await this.schedule();
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws, raw) {
+    const M = this.M;
+    if (!M) return;
+    const { pid } = ws.deserializeAttachment() || {};
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    const err = (text) => ws.send(JSON.stringify({ t: 'error', text }));
+    const isHost = pid === M.hostPid;
+    M.lastActivity = Date.now();
+    switch (msg.t) {
+      case 'hello': break;
+      case 'register': {
+        if (M.status !== 'waiting') return err('This tournament has started.');
+        const name = cleanText(msg.name, 20);
+        if (!name) return err('Pick a name first');
+        if (!M.players[pid]) {
+          if (Object.keys(M.players).length >= M.settings.maxPlayers) return err('The tournament is full');
+          if (Object.values(M.players).some((p) => p.name.toLowerCase() === name.toLowerCase())) return err('Someone already has that name');
+        }
+        M.players[pid] = { name, stack: M.settings.startStack, table: null, place: null, at: M.players[pid]?.at || Date.now() };
+        break;
+      }
+      case 'unregister': {
+        if (M.status !== 'waiting') return err('The tournament has started');
+        delete M.players[pid];
+        break;
+      }
+      case 'remove': { // host takes someone off the list before the start
+        if (!isHost || M.status !== 'waiting') return;
+        const target = Object.entries(M.players).find(([, p]) => p.name === msg.name);
+        if (target) delete M.players[target[0]];
+        break;
+      }
+      case 'start': {
+        if (!isHost) return;
+        if (M.status === 'waiting') {
+          const r = await this.start();
+          if (r) return err(r);
+        } else if (M.status === 'paused') {
+          M.status = 'running';
+          M.clock.runningSince = Date.now();
+          M.notice = null;
+          await this.pushAll({ status: 'running', clock: M.clock });
+        }
+        break;
+      }
+      case 'pause': {
+        if (!isHost || M.status !== 'running') return;
+        M.status = 'paused';
+        M.clock.elapsedMs += Date.now() - M.clock.runningSince;
+        M.clock.runningSince = null;
+        M.notice = 'Paused by the host after the current hands';
+        await this.pushAll({ status: 'paused', clock: M.clock, notice: 'The tournament is paused' });
+        break;
+      }
+      default: return;
+    }
+    await this.settle();
+  }
+
+  async webSocketClose(ws) { try { ws.close(); } catch {} }
+  async webSocketError() {}
+
+  // Seat everyone at random across as few tables as fit, as evenly as possible.
+  async start() {
+    const M = this.M;
+    const pids = Object.keys(M.players);
+    if (pids.length < 2) return 'Need at least two players';
+    for (let i = pids.length - 1; i > 0; i--) { // Fisher-Yates with the platform's secure random
+      const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+      [pids[i], pids[j]] = [pids[j], pids[i]];
+    }
+    const k = Math.ceil(pids.length / M.settings.tableSize);
+    const groups = Array.from({ length: k }, () => []);
+    pids.forEach((p, i) => groups[i % k].push(p));
+    const now = Date.now();
+    M.clock = { elapsedMs: 0, runningSince: now };
+    M.status = 'running';
+    const made = [];
+    for (let g = 0; g < k; g++) {
+      let code = null;
+      for (let tries = 0; tries < 6 && !code; tries++) {
+        const c = newCode();
+        const stub = this.env.TABLE.get(this.env.TABLE.idFromName(c));
+        const r = await stub.fetch('https://table/mtt/init', {
+          method: 'POST',
+          body: JSON.stringify({
+            code: c, tourney: M.id, no: g + 1, settings: M.settings, status: 'running', clock: M.clock,
+            left: pids.length, tables: k, players: groups[g].map((pid) => this.seatInfo(pid)),
+          }),
+        });
+        if (r.status === 200) code = c;
+      }
+      if (!code) { M.status = 'waiting'; return 'Could not set up the tables, try again'; }
+      made.push(code);
+      M.tables[code] = { no: g + 1, pids: groups[g], closed: false, stuck: false };
+      for (const pid of groups[g]) M.players[pid].table = code;
+    }
+    M.notice = k === 1 ? 'Everyone fits at one table: this is the final table' : null;
+    return null;
+  }
+
+  seatInfo(pid) {
+    const p = this.M.players[pid];
+    return { pid, name: p.name, stack: p.stack, tokenHash: this.M.auth[pid] };
+  }
+
+  // A table finished a hand (or cannot deal). Give out places, balance the tables, answer with what to do.
+  async report(b) {
+    const M = this.M;
+    const me = b.table;
+    const tbl = M.tables[me];
+    if (!tbl) return {};
+    M.lastActivity = Date.now();
+    for (const [pid, stack] of Object.entries(b.stacks || {})) if (M.players[pid] && M.players[pid].table === me) M.players[pid].stack = stack;
+    const res = { places: {}, moves: [], add: [] };
+
+    // Places: everyone still in, plus the ones busting now, decides the numbers. Bigger stacks at the start place higher.
+    const busted = (b.busted || []).filter((pid) => M.players[pid] && !M.players[pid].place);
+    let alive = Object.values(M.players).filter((p) => !p.place).length;
+    busted.forEach((pid, i) => {
+      const place = alive - busted.length + 1 + i;
+      M.players[pid].place = place;
+      M.players[pid].stack = 0;
+      M.players[pid].table = null;
+      M.places.push({ place, name: M.players[pid].name });
+      res.places[pid] = place;
+      tbl.pids = tbl.pids.filter((p) => p !== pid);
+    });
+    alive -= busted.length;
+
+    if (alive === 1 && M.status !== 'finished') {
+      const [, w] = Object.entries(M.players).find(([, p]) => !p.place);
+      w.place = 1;
+      M.places.push({ place: 1, name: w.name });
+      M.status = 'finished';
+      if (M.clock.runningSince) { M.clock.elapsedMs += Date.now() - M.clock.runningSince; M.clock.runningSince = null; }
+      M.notice = `${w.name} wins the tournament!`;
+      Object.assign(res, { status: 'finished', notice: M.notice, left: 1, tables: 1 });
+      await this.save();
+      await this.pushAll({ status: 'finished', notice: M.notice, left: 1 }, me, true);
+      await this.settle();
+      return res;
+    }
+
+    const order = (b.order || []).filter((p) => tbl.pids.includes(p));
+    tbl.stuck = order.length < 2;
+    const before = this.liveTables().length;
+    const moves = this.rebalance(me, order);
+    const after = this.liveTables().length;
+
+    // Send each move where it needs to go: the reporting table hears it in this answer, others by a call.
+    const bySource = {}, byDest = {};
+    for (const m of moves) {
+      (bySource[m.from] ||= []).push({ pid: m.pid, to: m.to });
+      (byDest[m.to] ||= []).push(m.pid);
+    }
+    res.moves = bySource[me] || [];
+    if (byDest[me]) { res.add = byDest[me].map((pid) => this.seatInfo(pid)); tbl.stuck = false; }
+    const common = { left: alive, tables: after };
+    Object.assign(res, common, { clock: M.clock, status: M.status });
+    if (after !== before) res.notice = after === 1 ? 'Final table!' : null;
+    await this.save();
+
+    const calls = [];
+    for (const [code, list] of Object.entries(bySource)) if (code !== me) calls.push(this.callTable(code, '/mtt/update', { moves: list, ...common }));
+    for (const [code, list] of Object.entries(byDest)) {
+      if (code === me) continue;
+      const names = list.map((pid) => M.players[pid].name).join(', ');
+      calls.push(this.callTable(code, '/mtt/add', { players: list.map((pid) => this.seatInfo(pid)), notice: after === 1 ? 'Final table!' : `${names} joined from another table` }));
+    }
+    await Promise.all(calls);
+    if (after !== before) await this.pushAll({ ...common, notice: after === 1 ? 'Final table!' : `Down to ${after} tables` }, me);
+    await this.settle();
+    return res;
+  }
+
+  liveTables() { return Object.entries(this.M.tables).filter(([, t]) => !t.closed && t.pids.length); }
+
+  // Real tournament rules, kept simple: break a table as soon as everyone fits at one fewer,
+  // otherwise keep tables within one player of each other. Moves happen only between hands.
+  rebalance(me, order) {
+    const M = this.M;
+    const size = M.settings.tableSize;
+    const moves = [];
+    const move = (pid, from, to) => {
+      M.tables[from].pids = M.tables[from].pids.filter((p) => p !== pid);
+      M.tables[to].pids.push(pid);
+      M.tables[to].stuck = false;
+      M.players[pid].table = to;
+      moves.push({ pid, from, to });
+    };
+    const live = this.liveTables();
+    if (live.length < 2) return moves;
+    const total = live.reduce((a, [, t]) => a + t.pids.length, 0);
+    if (total <= size * (live.length - 1)) {
+      const [bcode, bt] = live.slice().sort((x, y) => x[1].pids.length - y[1].pids.length || y[1].no - x[1].no)[0];
+      // Only a table between hands can be broken: the one reporting now, or one stuck waiting for players.
+      if (bcode !== me && !bt.stuck) return moves;
+      const list = bcode === me ? order.slice() : [];
+      for (const p of bt.pids) if (!list.includes(p)) list.push(p);
+      for (const pid of list) {
+        const dest = live.filter(([c, t]) => c !== bcode && t.pids.length < size).sort((x, y) => x[1].pids.length - y[1].pids.length || x[1].no - y[1].no)[0];
+        if (!dest) break;
+        move(pid, bcode, dest[0]);
+      }
+      if (!bt.pids.length) bt.closed = true;
+      return moves;
+    }
+    const mine = M.tables[me];
+    if (!mine || mine.closed) return moves;
+    for (const pid of order) {
+      const [dc, dt] = live.filter(([c]) => c !== me).sort((x, y) => x[1].pids.length - y[1].pids.length || x[1].no - y[1].no)[0];
+      if (mine.pids.length - dt.pids.length <= 1) break;
+      move(pid, me, dc);
+    }
+    return moves;
+  }
+
+  async callTable(code, path, body) {
+    try {
+      const r = await this.env.TABLE.get(this.env.TABLE.idFromName(code)).fetch(`https://table${path}`, { method: 'POST', body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(String(r.status));
+    } catch {
+      this.M.outbox.push({ code, path, body, at: Date.now() }); // tried again by the alarm
+    }
+  }
+
+  // Tell every table (still playing, or all of them at the end so their proofs open).
+  async pushAll(body, except = null, all = false) {
+    const codes = Object.entries(this.M.tables).filter(([c, t]) => c !== except && (all || (!t.closed && t.pids.length))).map(([c]) => c);
+    await Promise.all(codes.map((c) => this.callTable(c, '/mtt/update', body)));
+  }
+
+  async settle() {
+    await this.save();
+    await this.schedule();
+    this.broadcast();
+  }
+
+  async alarm() {
+    const M = this.M;
+    if (!M) return;
+    if (Date.now() - M.lastActivity > DELETE_AFTER_MS) { await this.ctx.storage.deleteAll(); this.M = null; return; }
+    const box = M.outbox;
+    M.outbox = [];
+    for (const x of box) if (Date.now() - x.at < 3600000) await this.callTable(x.code, x.path, x.body);
+    await this.settle();
+  }
+
+  async schedule() {
+    const M = this.M;
+    const t = M.outbox.length ? Date.now() + 5000 : M.lastActivity + DELETE_AFTER_MS + 1000;
+    await this.ctx.storage.setAlarm(t);
+  }
+
+  async save() { if (this.M) await this.ctx.storage.put('M', this.M); }
+
+  view(pid) {
+    const M = this.M;
+    const started = M.status !== 'waiting';
+    const L = started ? levelInfo(M.clock, M.settings) : null;
+    const list = Object.entries(M.players).map(([p, x]) => ({
+      name: x.name, stack: x.stack, place: x.place, table: x.table ? M.tables[x.table].no : null, me: p === pid, at: x.at,
+    }));
+    if (started) list.sort((a, b) => (a.place || 0) - (b.place || 0) || b.stack - a.stack);
+    else list.sort((a, b) => a.at - b.at);
+    const mine = M.players[pid];
+    const alive = Object.values(M.players).filter((x) => !x.place);
+    return {
+      t: 'state', now: Date.now(),
+      me: { pid, host: pid === M.hostPid, registered: !!mine, name: mine?.name || null, table: mine?.table || null, place: mine?.place || null },
+      tourney: {
+        id: M.id, status: M.status, notice: M.notice,
+        settings: { ...M.settings, schedule: undefined },
+        schedule: M.settings.schedule.slice(0, 12),
+        players: list.map(({ at, ...x }) => x),
+        left: alive.length, average: alive.length ? Math.round(alive.reduce((a, x) => a + x.stack, 0) / alive.length) : 0,
+        tables: this.liveTables().map(([code, t]) => ({ code, no: t.no, count: t.pids.length })).sort((a, b) => a.no - b.no),
+        level: L, places: M.places.slice().sort((a, b) => a.place - b.place),
+      },
+    };
+  }
+
+  broadcast() {
+    if (!this.M) return;
+    for (const ws of this.ctx.getWebSockets()) {
+      const { pid } = ws.deserializeAttachment() || {};
+      try { ws.send(JSON.stringify(this.view(pid))); } catch {}
+    }
+    this.lobbyUpdate();
+  }
+
+  lobbyUpdate() {
+    if (!this.env.LOBBY || (!this.M.settings.public && !this.wasListed)) return;
+    const key = JSON.stringify(this.publicInfo());
+    if (key === this.lastLobby) return;
+    this.lastLobby = key;
+    this.wasListed = true;
+    const stub = this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby'));
+    stub.fetch('https://lobby/update', { method: 'POST', body: key }).catch(() => {});
+  }
+}

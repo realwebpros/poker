@@ -1,6 +1,6 @@
 # Square Deal (working name)
 
-Texas Hold'em PWA for friends: play chips only, cash games + sit-and-go tournaments, provably fair shuffle.
+Texas Hold'em PWA for friends: play chips only, cash games, sit-and-go and multi-table ("Big") tournaments, provably fair shuffle.
 This repo is PUBLIC (github.com/realwebpros/poker): no secrets, no personal names or emails in files or commits.
 LIVE at https://squaredeal.sales9745.workers.dev (Cloudflare Worker `squaredeal`, no custom domain yet).
 
@@ -11,6 +11,10 @@ LIVE at https://squaredeal.sales9745.workers.dev (Cloudflare Worker `squaredeal`
 - `public/js/evaluator.js` hand ranking. `public/js/app.js` the whole UI (home, table, sheets).
 - `src/table.js` Durable Object per table (WebSocket hibernation, alarms for deal/turn clock/idle reveal).
 - `src/worker.js` routes + `Lobby` DO (public tables list).
+- `src/tourney.js` `Tourney` DO = one big tournament (`/m/CODE`): sign-ups, blind clock, places, balancing.
+  Its tables are normal `Table` DOs with `mode:'mtt'` and `T.mtt`; after every hand (or when stuck with one
+  player) a table POSTs `/report` and waits; the answer carries places, moves out and players to add.
+  Tables and tournaments share one code space. Moved players see `me.movedTo` and the app follows it.
 - `public/verify.html`, `public/fair.html` checker + plain-words explainer.
 
 ## Fairness flow
@@ -23,5 +27,6 @@ Clients only ever receive their own hole cards (bots test checks for leaks).
 - `npm test` (engine + shuffle, includes 300 random games conserving chips and a chi-square bias test).
 - `tools/dev.sh start|stop` local server on :8799 as a process group (never kill just the wrangler PID).
 - `node test/bots.mjs <url> cash|tourney [hands]` 4 bots play over WebSockets, then every proof is verified.
+- `node test/mtt.mjs <url> [players] [tableSize]` a whole big tournament with bots: places, chips, moves, proofs.
 - `MEM=1300M chromium-run node tools/shoot.mjs <url>` screenshots into tools/shots/. Look at them.
 - `wrangler deploy` (compat date must be <= what local workerd supports; 2026-06-20 works).

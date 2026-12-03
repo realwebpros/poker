@@ -12,11 +12,13 @@
   "durable_objects": {
     "bindings": [
       { "name": "TABLE", "class_name": "Table" },
-      { "name": "LOBBY", "class_name": "Lobby" }
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "TOURNEY", "class_name": "Tourney" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["Table", "Lobby"] }
+    { "tag": "v1", "new_sqlite_classes": ["Table", "Lobby"] },
+    { "tag": "v2", "new_sqlite_classes": ["Tourney"] }
   ],
   "observability": { "enabled": true }
 }

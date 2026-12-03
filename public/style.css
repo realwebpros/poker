@@ -216,3 +216,17 @@ a { color: var(--accent); }
 .deckgrid .c small { position: absolute; top: -7px; right: -5px; font-size: 9px; background: #15181d; color: #fff; border-radius: 4px; padding: 1px 3px; }
 .prose p, .prose li { line-height: 1.6; }
 .prose h2 { margin-top: 28px; }
+
+/* big tournament page */
+.big-choice button:nth-child(3) { grid-column: 1 / -1; }
+.tourney .thead { gap: 10px; margin-bottom: 14px; }
+.tourney .thead .brand { font-size: 22px; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tstat { background: #f6f7f9; border-radius: 12px; padding: 10px 12px; min-height: 76px; }
+.tstat > span { display: block; font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.tstat > b { display: block; font-size: 20px; letter-spacing: -.01em; margin: 2px 0; }
+.ladder { display: flex; flex-wrap: wrap; gap: 6px; }
+.standings .list-item.mine { background: var(--accent-soft); margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; }
+.standings .list-item b { width: 40px; }
+@media (max-width: 420px) { .tstat > b { font-size: 17px; } .tstats { gap: 6px; } }
+a.btn { text-decoration: none; }

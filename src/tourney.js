@@ -132,7 +132,7 @@ export class Tourney extends DurableObject {
     const member = await whois(this.env, pid, token).catch(() => null);
     const pair = new WebSocketPair();
     this.ctx.acceptWebSocket(pair[1], [pid]);
-    pair[1].serializeAttachment({ pid, email: member?.email || null });
+    pair[1].serializeAttachment({ pid, email: member?.email || null, state: member?.profile?.state || null, age: member?.profile?.age ?? null });
     this.M.lastActivity = Date.now();
     await this.save();
     await this.schedule();
@@ -142,7 +142,7 @@ export class Tourney extends DurableObject {
   async webSocketMessage(ws, raw) {
     const M = this.M;
     if (!M) return;
-    const { pid, email } = ws.deserializeAttachment() || {};
+    const { pid, email, state: homeState, age } = ws.deserializeAttachment() || {};
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     const sp = M.settings.sponsor;
@@ -160,9 +160,9 @@ export class Tourney extends DurableObject {
         let extra = {};
         if (sp) {
           if (!email) return err('Sign in with your email to enter this tournament');
-          if (!msg.adult) return err('You must be 18 or older to enter');
+          if (!(age >= 18)) return err('You must be 18 or older to enter');
           if (!msg.rules) return err('Please agree to the official rules');
-          const state = String(msg.state || '').toUpperCase();
+          const state = String(homeState || '').toUpperCase(); // from the member's profile, not a box on this page
           if (!US_STATES.includes(state)) return err('This tournament is open to US residents only');
           if (sp.excluded.includes(state)) return err('Sorry, this tournament is not open to residents of your state');
           if (Object.entries(M.players).some(([p, x]) => p !== pid && x.email === email)) return err('That email is already signed up');

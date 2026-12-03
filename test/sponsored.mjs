@@ -2,6 +2,7 @@
 // admin makes it, 3 people become members by code, enter (with the checks), play it out, the winner claims.
 //   node test/sponsored.mjs [baseUrl] [adminKey]
 import { randomHex } from '../public/js/shuffle.js';
+import { makeMember, setProfile } from './lib-member.mjs';
 const BASE = process.argv[2] || 'http://127.0.0.1:8799';
 const KEY = process.argv[3] || 'local-admin-key-for-dev-only-123';
 const WS = BASE.replace('http', 'ws');
@@ -25,16 +26,22 @@ check(lobby.tables.some((t) => t.id === TC && t.sponsor), 'listed in the lobby b
 
 // members
 const people = [0, 1, 2].map((i) => ({ pid: randomHex(8), token: randomHex(24), name: 'P' + i, email: `success+sd${i}${Date.now()}@simulator.amazonses.com` }));
-for (const p of people) {
-  const s = await post('/api/auth/start', { email: p.email });
-  const bad = await post('/api/auth/verify', { email: p.email, code: '000000', pid: p.pid, token: p.token });
-  const v = await post('/api/auth/verify', { email: p.email, code: s.j.dev, pid: p.pid, token: p.token, name: p.name });
-  check(bad.status === 400 && v.j.pid === p.pid, `${p.name} became a member (wrong code refused)`);
+{
+  await post('/api/auth/start', { email: people[0].email });
+  const bad = await post('/api/auth/verify', { email: people[0].email, code: '000000', pid: people[0].pid, token: people[0].token });
+  check(bad.status === 400, 'wrong code refused');
 }
+for (const p of people) {
+  const v = await makeMember(BASE, { ...p, profile: p === people[0] ? { state: 'NY' } : {} });
+  check(v.pid === p.pid && v.profileStatus === 200, `${p.name} became a member with a profile`);
+}
+check((await setProfile(BASE, people[1].pid, people[1].token, { birthday: '2015-01-01' })).error === 'Square Deal is for people 18 and older', 'under-18 profile refused');
+check(/ZIP/.test((await setProfile(BASE, people[1].pid, people[1].token, { zip: '12' })).error || ''), 'bad ZIP refused');
 // a second device for P0 adopts P0's identity
 const dev2 = { pid: randomHex(8), token: randomHex(24) };
 const s2 = await post('/api/auth/start', { email: people[0].email });
 const v2 = await post('/api/auth/verify', { email: people[0].email, code: s2.j.dev, ...dev2 });
+check((await post('/api/me', { pid: v2.j.pid, token: v2.j.token })).j.member?.profile?.city === 'Salt Lake City', 'second device sees the profile');
 check(v2.j.pid === people[0].pid && v2.j.token === people[0].token, 'second device signs in as the same member');
 check((await post('/api/me', { pid: people[1].pid, token: 'x'.repeat(24) })).j.member === null, 'wrong token is not a member');
 
@@ -53,13 +60,15 @@ const gws = await tsock(guest);
 gws.send(JSON.stringify({ t: 'register', name: 'Guest', state: 'UT', adult: true, rules: true }));
 const socks = [];
 for (const p of people) socks.push(await tsock(p));
-socks[0].send(JSON.stringify({ t: 'register', name: 'P0', state: 'NY', adult: true, rules: true }));
-socks[1].send(JSON.stringify({ t: 'register', name: 'P1', state: 'UT', adult: false, rules: true }));
+socks[0].send(JSON.stringify({ t: 'register', name: 'P0', rules: true }));
+socks[1].send(JSON.stringify({ t: 'register', name: 'P1', rules: false }));
 await sleep(600);
 check(/Sign in/.test(errs[guest.pid][0] || ''), 'guest refused: ' + errs[guest.pid][0]);
-check(/not open to residents/.test(errs[people[0].pid][0] || ''), 'excluded state refused');
-check(/18/.test(errs[people[1].pid][0] || ''), 'under 18 refused');
-socks.forEach((ws, i) => ws.send(JSON.stringify({ t: 'register', name: 'P' + i, state: 'UT', adult: true, rules: true })));
+check(/not open to residents/.test(errs[people[0].pid][0] || ''), 'excluded state (from the profile) refused');
+check(/rules/.test(errs[people[1].pid][0] || ''), 'must agree to the rules');
+await setProfile(BASE, people[0].pid, people[0].token, { state: 'UT' }); // moved: the new state counts on the next connect
+socks[0].close(); socks[0] = await tsock(people[0]);
+socks.forEach((ws, i) => ws.send(JSON.stringify({ t: 'register', name: 'P' + i, rules: true })));
 await sleep(600);
 check(people.every((p) => p.last && p.last.me.registered), 'all three entered');
 const adm = await tsock(admin);

@@ -2,6 +2,7 @@
 // LOCAL server (DEV=1).   MEM=1300M chromium-run node tools/shoot-feel.mjs [view]
 import puppeteer from '/home/koobos/realay-app/build/uiharness/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 import { findChrome } from '/home/koobos/ebike-compare/tools/lib/chrome.mjs';
+import { uiSignIn } from '../test/lib-member.mjs';
 const BASE = 'http://127.0.0.1:8799';
 const VIEW = process.argv[2] || 'across';
 const OUT = new URL('./shots/', import.meta.url).pathname;
@@ -14,7 +15,7 @@ await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile
 await page.goto(BASE + '/', { waitUntil: 'load' });
 await page.evaluate((v) => { localStorage.setItem('sd.view', JSON.stringify(v)); localStorage.setItem('sd.name', JSON.stringify('Scott')); }, VIEW);
 await page.reload({ waitUntil: 'load' }); await sleep(400);
-await page.type('#sem', `success+feel${Date.now()}@simulator.amazonses.com`); await page.click('#sf1 button'); await sleep(800); await page.click('#sf2 button'); await sleep(1200);
+await uiSignIn(page, `success+feel${Date.now()}@simulator.amazonses.com`, sleep);
 if (await page.$('#sf1')) { console.log('profile step?'); }
 await page.waitForSelector('#practice'); await sleep(800); await page.evaluate(() => document.querySelector('#practice').click());
 await page.waitForSelector('#stage [data-seat]', { timeout: 8000 }).catch(async () => { await page.screenshot({ path: OUT + 'f0-fail.png' }); console.log('url', page.url(), logs); process.exit(1); });

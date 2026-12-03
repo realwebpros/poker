@@ -89,13 +89,69 @@ function signInSheet(after, why = '') {
         ME.pid = r.pid; ME.token = r.token; store.set('pid', r.pid); store.set('token', r.token);
         store.set('member', { email: r.email, name: r.name, created: r.created });
         if (r.name && !getName()) setName(r.name);
+        const m = await refreshMember();
         closeSheet();
         toast(`Signed in as ${r.email}`);
+        if (m && !m.complete) return profileSheet(after, true);
         after && after();
       } catch (err) { toast(err.message); btn.disabled = false; }
     };
   });
 }
+// The profile every member fills in once (and can change later): name, birthday, mailing address.
+const US_STATES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
+function profileSheet(after, first = false) {
+  const m = member() || {};
+  const p = m.profile || {};
+  const v = (k) => esc(p[k] || '');
+  const html = `<form id="pf">
+    ${first ? '<p class="muted" style="margin-top:0">One time only. We need this to check ages and to send prizes. It is never shown to other players.</p>' : ''}
+    <label class="field"><span>Name at the table</span><input class="input" name="name" maxlength="20" required value="${esc(getName() || m.name || '')}" autocomplete="nickname"></label>
+    <div class="two"><label class="field"><span>First name</span><input class="input" name="first" maxlength="40" required value="${v('first')}" autocomplete="given-name"></label>
+    <label class="field"><span>Last name</span><input class="input" name="last" maxlength="40" required value="${v('last')}" autocomplete="family-name"></label></div>
+    <label class="field"><span>Birthday</span><input class="input" type="date" name="birthday" required value="${v('birthday')}" autocomplete="bday" max="${new Date(Date.now() - 18 * 365.25 * 86400000).toISOString().slice(0, 10)}"></label>
+    <label class="field"><span>Street address</span><input class="input" name="street" maxlength="120" required value="${v('street')}" autocomplete="address-line1"></label>
+    <label class="field"><span>Apartment, suite (optional)</span><input class="input" name="street2" maxlength="120" value="${v('street2')}" autocomplete="address-line2"></label>
+    <div class="three"><label class="field"><span>City</span><input class="input" name="city" maxlength="60" required value="${v('city')}" autocomplete="address-level2"></label>
+    <label class="field"><span>State</span><select class="input" name="state" autocomplete="address-level1"><option value="">-</option>${US_STATES.map((c) => `<option ${p.state === c ? 'selected' : ''}>${c}</option>`).join('')}<option value="XX" ${p.state === 'XX' ? 'selected' : ''}>Not US</option></select></label>
+    <label class="field"><span>ZIP</span><input class="input" name="zip" maxlength="12" required value="${v('zip')}" autocomplete="postal-code" inputmode="numeric"></label></div>
+    <label class="field" id="ctry" ${p.state === 'XX' ? '' : 'hidden'}><span>Country</span><input class="input" name="country" maxlength="60" value="${p.country && p.country !== 'US' ? v('country') : ''}" autocomplete="country-name"></label>
+    <label class="field"><span>Mobile phone (optional, for prize winners)</span><input class="input" type="tel" name="phone" maxlength="25" value="${v('phone')}" autocomplete="tel"></label>
+    <label class="check"><input type="checkbox" name="news" ${p.news ? 'checked' : ''}> Email me about new sponsored tournaments (optional)</label>
+    <button class="btn primary" style="width:100%;margin-top:8px">${first ? 'Finish' : 'Save'}</button>
+    ${first ? '' : '<button type="button" class="btn ghost" id="pfout" style="width:100%;margin-top:8px">Sign out on this device</button>'}
+  </form>`;
+  sheet(first ? 'About you' : 'Your account', html, (body) => {
+    const f = body.querySelector('#pf');
+    f.state.onchange = () => { body.querySelector('#ctry').hidden = f.state.value !== 'XX'; };
+    const out = body.querySelector('#pfout'); if (out) out.onclick = signOut;
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = Object.fromEntries(new FormData(f));
+      const btn = f.querySelector('button.primary'); btn.disabled = true;
+      const profile = { ...fd, news: !!fd.news, country: fd.state === 'XX' ? fd.country : 'US' };
+      try {
+        await api('/api/me/profile', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token, name: fd.name, profile }) });
+        setName(fd.name);
+        await refreshMember();
+        closeSheet();
+        toast(first ? "You're all set" : 'Saved');
+        after && after();
+      } catch (err) { toast(err.message); btn.disabled = false; }
+    };
+  });
+}
+function renderProfileGate() {
+  document.title = 'Square Deal';
+  app.innerHTML = `<div class="home gate"><div class="brand"><span class="mark">♠</span>Square Deal</div>
+    <div class="card-panel"><h2>One more step</h2><p class="muted" style="margin-top:0">Tell us a little about you, once. Square Deal is for people 18 and older.</p>
+    <button class="btn primary" id="gate" style="width:100%">${icon('user')} Finish my profile</button>
+    <button class="btn ghost" id="gout" style="width:100%;margin-top:8px">Sign out</button></div></div>`;
+  app.querySelector('#gate').onclick = () => profileSheet(route, true);
+  app.querySelector('#gout').onclick = signOut;
+  profileSheet(route, true);
+}
+
 function signOut() {
   if (!confirm('Sign out on this device? You can sign back in any time with your email.')) return;
   ME.pid = randomHex(10); ME.token = randomHex(24);
@@ -191,6 +247,7 @@ function route() {
   if (TABLE.ws || TABLE.code) TABLE.leave();
   if (TOURNEY.code) TOURNEY.leave();
   if (!member()) return renderGate();
+  if (!member().complete) return renderProfileGate();
   const m = location.pathname.match(/^\/([tm])\/([A-Za-z0-9]{6})\/?$/);
   if (m && m[1] === 't') TABLE.open(m[2].toUpperCase());
   else if (m) TOURNEY.open(m[2].toUpperCase());
@@ -212,7 +269,7 @@ function renderHome() {
   <div class="home">
     <div class="brand"><span class="mark">♠</span>Square Deal</div>
     <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
-    <div class="acct" id="acct">${icon('user')}<span>Signed in as <b>${esc(member()?.email || '')}</b></span><button class="linkbtn" id="signout">Sign out</button></div>
+    <div class="acct" id="acct">${icon('user')}<span>Signed in as <b>${esc(member()?.email || '')}</b></span><button class="linkbtn" id="myacct">Your account</button></div>
     <div id="sponsored"></div>
 
     <div class="card-panel">
@@ -249,11 +306,11 @@ function renderHome() {
 
   const wireAcct = () => {
     const si = app.querySelector('#signin'); if (si) si.onclick = () => signInSheet(renderHome);
-    const so = app.querySelector('#signout'); if (so) so.onclick = signOut;
+    const so = app.querySelector('#myacct'); if (so) so.onclick = () => profileSheet(renderHome);
   };
   wireAcct();
   pruneRecent();
-  refreshMember().then((m) => { if (!m) route(); });
+  refreshMember().then((m) => { if (!m || !m.complete) route(); });
   const nameEl = app.querySelector('#name');
   nameEl.addEventListener('change', () => setName(nameEl.value));
   app.querySelector('#new').onclick = () => { setName(nameEl.value); newTableSheet(); };
@@ -1306,6 +1363,9 @@ const TABLE = {
 // ======================================================================
 // BIG TOURNAMENT (many tables): sign up, standings, the clock, your table
 // ======================================================================
+const profName = () => { const p = member()?.profile; return p ? `${p.first} ${p.last}` : ''; };
+const profAddress = () => { const p = member()?.profile; return p ? [p.street, p.street2, `${p.city}, ${p.state === 'XX' ? '' : p.state + ' '}${p.zip}`, p.state === 'XX' ? p.country : ''].filter(Boolean).join('\n') : ''; };
+
 const TOURNEY = {
   code: null, ws: null, S: null, offset: 0, backoff: 500, timer: null, ping: null, closing: false,
 
@@ -1409,8 +1469,8 @@ const TOURNEY = {
       else if (!me.member) main += `<button class="btn primary" id="spsign" style="width:100%">${icon('user')} Sign in or join to enter (free)</button><p class="small muted">Prizes need a real person to send them to, so entries need a free member account.</p>`;
       else main += `<form id="spform">
           <label class="field"><span>Name at the table</span><input class="input" id="rname" maxlength="20" required value="${esc(getName())}" autocomplete="nickname"></label>
-          <label class="field"><span>State you live in</span><select class="input" id="rstate" required><option value="">Choose…</option>${'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ').map((c) => `<option ${sp.excluded.includes(c) ? 'disabled' : ''}>${c}</option>`).join('')}<option value="XX">I live outside the US</option></select></label>
-          <label class="check"><input type="checkbox" id="radult" required> I am 18 or older</label>
+          <p class="small muted" style="margin:0 0 6px">Entering as <b>${esc(member()?.profile?.first || '')} ${esc(member()?.profile?.last || '')}</b>, ${esc(member()?.profile?.city || '')}, ${esc(member()?.profile?.state === 'XX' ? member()?.profile?.country : member()?.profile?.state || '')}. <a href="#" id="editprof">Not right?</a></p>
+          ${member()?.profile?.state === 'XX' || sp.excluded.includes(member()?.profile?.state) ? `<div class="claimdone" style="background:#fdecea">Sorry, this tournament isn't open to residents of ${esc(member()?.profile?.state === 'XX' ? 'your country' : member()?.profile?.state)}. You can still watch.</div>` : ''}
           <label class="check"><input type="checkbox" id="rrules" required> I agree to the <a href="/rules?m=${T.id}" target="_blank">official rules</a></label>
           ${sp.optIn ? `<label class="check"><input type="checkbox" id="roptin"> Send me offers from ${esc(sp.name)} (optional)</label>` : ''}
           <button class="btn primary" style="width:100%;margin-top:10px">Enter the tournament</button></form>`;
@@ -1428,9 +1488,9 @@ const TOURNEY = {
       if (me.claim === 'sent') main += `<div class="claimdone">${icon('gift')} <span>We have your prize details and emailed you a copy. We'll be in touch to arrange it.</span></div>`;
       else if (me.claim === 'open') main += `<form id="claimform" class="claim"><h3>${icon('gift')} Claim your prize: ${esc(sp.prizes[me.place - 1])}</h3>
           ${sp.charity ? `<label class="field"><span>Charity to receive it (a US registered charity)</span><input class="input" id="cch" maxlength="120" required placeholder="e.g. your local animal shelter"></label>` : ''}
-          <label class="field"><span>Your legal name</span><input class="input" id="cname" maxlength="80" required autocomplete="name"></label>
-          <label class="field"><span>${sp.charity ? 'Your mailing address (for our records)' : 'Mailing address for the prize'}</span><textarea class="input" id="caddr" maxlength="300" rows="3" required autocomplete="street-address"></textarea></label>
-          <label class="field"><span>Phone (optional)</span><input class="input" id="cphone" maxlength="30" autocomplete="tel" inputmode="tel"></label>
+          <label class="field"><span>Your legal name</span><input class="input" id="cname" maxlength="80" required autocomplete="name" value="${esc(profName())}"></label>
+          <label class="field"><span>${sp.charity ? 'Your mailing address (for our records)' : 'Mailing address for the prize'}</span><textarea class="input" id="caddr" maxlength="300" rows="3" required autocomplete="street-address">${esc(profAddress())}</textarea></label>
+          <label class="field"><span>Phone (optional)</span><input class="input" id="cphone" maxlength="30" autocomplete="tel" inputmode="tel" value="${esc(member()?.profile?.phone || '')}"></label>
           <button class="btn primary" style="width:100%">Send my details</button>
           <p class="small muted">Claim within 7 days, as the <a href="/rules?m=${T.id}" target="_blank">official rules</a> say. Prizes worth $600 or more need a tax form first; we'll email you.</p></form>`;
     } else {
@@ -1498,11 +1558,11 @@ const TOURNEY = {
     if (spf) spf.onsubmit = (e) => {
       e.preventDefault();
       const n = app.querySelector('#rname').value.trim();
-      const state = app.querySelector('#rstate').value;
-      if (state === 'XX') return toast('Sorry, this tournament is open to US residents only');
       setName(n);
-      this.send({ t: 'register', name: n, state, adult: app.querySelector('#radult').checked, rules: app.querySelector('#rrules').checked, optIn: !!app.querySelector('#roptin')?.checked });
+      this.send({ t: 'register', name: n, rules: app.querySelector('#rrules').checked, optIn: !!app.querySelector('#roptin')?.checked });
     };
+    const ep = app.querySelector('#editprof');
+    if (ep) ep.onclick = (e) => { e.preventDefault(); profileSheet(() => this.reconnect()); };
     const cf = app.querySelector('#claimform');
     if (cf) cf.onsubmit = (e) => {
       e.preventDefault();

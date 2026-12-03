@@ -390,3 +390,6 @@ select.input { appearance: auto; }
 @keyframes winpop { 0% { opacity: 0; transform: translate(-50%, -60%) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -100%) scale(1.08); } 25% { transform: translate(-50%, -100%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -150%); } }
 .seat.winner .plate { animation: winglow 1.1s ease-in-out 3; }
 @keyframes winglow { 0%, 100% { box-shadow: 0 0 0 3px rgba(230,180,60,.45), 0 2px 8px rgba(0,0,0,.22); } 50% { box-shadow: 0 0 0 7px rgba(230,180,60,.75), 0 0 26px rgba(230,180,60,.9); } }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.three { display: grid; grid-template-columns: 1.6fr .9fr 1fr; gap: 0 8px; }
+[hidden] { display: none !important; }

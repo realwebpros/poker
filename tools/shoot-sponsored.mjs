@@ -2,6 +2,7 @@
 // rules, admin, and the felt with the sponsor logo.   MEM=1300M chromium-run node tools/shoot-sponsored.mjs
 import puppeteer from '/home/koobos/realay-app/build/uiharness/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 import { findChrome } from '/home/koobos/ebike-compare/tools/lib/chrome.mjs';
+import { uiSignIn } from '../test/lib-member.mjs';
 const BASE = process.argv[2] || 'http://127.0.0.1:8799';
 const KEY = 'local-admin-key-for-dev-only-123';
 const OUT = new URL('./shots/', import.meta.url).pathname;
@@ -27,15 +28,8 @@ const code = await page.evaluate(async (KEY) => {
 await page.reload({ waitUntil: 'load' }); await sleep(1500);
 await page.click('#newsp'); await sleep(300);
 await page.screenshot({ path: OUT + 'sp1-admin.png', fullPage: true });
-await page.goto(BASE + '/', { waitUntil: 'load' }); await sleep(1500);
-await page.screenshot({ path: OUT + 'sp2-home.png' });
-await page.goto(BASE + '/m/' + code, { waitUntil: 'load' }); await sleep(1500);
-await page.screenshot({ path: OUT + 'sp3-tourney-guest.png', fullPage: true });
-await page.click('#spsign'); await sleep(300);
-await page.type('#sem', `success+shot${Date.now()}@simulator.amazonses.com`);
-await page.click('#sf1 button'); await sleep(800);
-await page.screenshot({ path: OUT + 'sp4-code.png' });
-await page.click('#sf2 button'); await sleep(1500);
+await page.goto(BASE + '/m/' + code, { waitUntil: 'load' }); await sleep(800);
+await uiSignIn(page, `success+shot${Date.now()}@simulator.amazonses.com`, sleep);
 await page.screenshot({ path: OUT + 'sp5-entry.png', fullPage: true });
 await page.goto(BASE + '/rules?m=' + code, { waitUntil: 'load' }); await sleep(800);
 await page.screenshot({ path: OUT + 'sp6-rules.png', fullPage: true });

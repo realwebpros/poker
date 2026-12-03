@@ -20,11 +20,40 @@ const same = (a, b) => {
   return d === 0;
 };
 
-// Who is this device? The member, or null. (Local dev servers with DEV=1 let guests play, for the bot tests.)
+// Who is this device? The member with a finished profile, or null. (DEV=1 servers let guests play, for the bot tests.)
 export async function whois(env, pid, token) {
   if (!env.MEMBERS) return null;
   const r = await env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/whois', { method: 'POST', body: JSON.stringify({ pid, token }) });
-  return (await r.json()).member;
+  const m = (await r.json()).member;
+  return m && m.complete ? m : null;
+}
+
+export const US_STATE_CODES = 'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
+export const ageOn = (birthday, now = new Date()) => {
+  const [y, mo, d] = birthday.split('-').map(Number);
+  let a = now.getUTCFullYear() - y;
+  if (now.getUTCMonth() + 1 < mo || (now.getUTCMonth() + 1 === mo && now.getUTCDate() < d)) a--;
+  return a;
+};
+// The profile every member fills in once: who they are, so prizes can be sent and ages checked.
+export function cleanProfile(p = {}) {
+  const t = (v, n) => cleanText(v, n);
+  const birthday = String(p.birthday || '');
+  const out = {
+    first: t(p.first, 40), last: t(p.last, 40), birthday,
+    street: t(p.street, 120), street2: t(p.street2, 120), city: t(p.city, 60),
+    state: String(p.state || '').toUpperCase(), zip: String(p.zip || '').trim(), country: t(p.country, 60) || 'US',
+    phone: String(p.phone || '').replace(/[^\d+()\-. ]/g, '').slice(0, 25), news: !!p.news,
+  };
+  if (!out.first || !out.last) return { error: 'Please give your first and last name' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday) || isNaN(Date.parse(birthday)) || ageOn(birthday) > 120) return { error: 'Please give your birthday' };
+  if (ageOn(birthday) < 18) return { error: 'Square Deal is for people 18 and older' };
+  if (!out.street || !out.city) return { error: 'Please give your mailing address' };
+  if (out.country === 'US') {
+    if (!US_STATE_CODES.includes(out.state)) return { error: 'Please choose your state' };
+    if (!/^\d{5}(-\d{4})?$/.test(out.zip)) return { error: 'Please give a 5-digit ZIP code' };
+  } else { out.state = 'XX'; out.zip = out.zip.slice(0, 12); }
+  return { profile: out };
 }
 
 export class Members extends DurableObject {
@@ -85,7 +114,22 @@ export class Members extends DurableObject {
       const email = await S.get('p:' + String(b.pid || ''));
       const m = email && await S.get('e:' + email);
       if (!m || !same(m.token, String(b.token || ''))) return json({ member: null });
-      return json({ member: { email: m.email, name: m.name, created: m.created } });
+      const p = m.profile;
+      return json({ member: { email: m.email, name: m.name, created: m.created, complete: !!p,
+        profile: p ? { ...p, age: ageOn(p.birthday) } : null } });
+    }
+
+    if (path === '/profile') {
+      const email = await S.get('p:' + String(b.pid || ''));
+      const m = email && await S.get('e:' + email);
+      if (!m || !same(m.token, String(b.token || ''))) return json({ error: 'Not signed in' }, 403);
+      const r = cleanProfile(b.profile);
+      if (r.error) return json({ error: r.error }, 400);
+      m.profile = { ...r.profile, at: Date.now() };
+      const nm = cleanText(b.name, 20);
+      if (nm) m.name = nm;
+      await S.put('e:' + email, m);
+      return json({ ok: true });
     }
 
     if (path === '/name') {
@@ -98,7 +142,9 @@ export class Members extends DurableObject {
     }
 
     if (path === '/list') { // admin
-      const rows = [...(await S.list({ prefix: 'e:' })).values()].map(({ token, pid, ...m }) => m).sort((a, b) => b.created - a.created);
+      const rows = [...(await S.list({ prefix: 'e:' })).values()].map(({ token, pid, profile: p, ...m }) => ({ ...m,
+        profile: p ? { name: `${p.first} ${p.last}`, state: p.state, city: p.city, age: ageOn(p.birthday), news: p.news, phone: p.phone } : null }))
+        .sort((a, b) => b.created - a.created);
       return json({ members: rows });
     }
     return json({ error: 'not found' }, 404);

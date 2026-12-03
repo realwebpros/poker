@@ -42,9 +42,9 @@ export default {
     }
 
     // Members: sign up / sign in by a code sent to the email address.
-    const au = path.match(/^\/api\/(auth\/start|auth\/verify|me|me\/name)$/);
+    const au = path.match(/^\/api\/(auth\/start|auth\/verify|me|me\/name|me\/profile)$/);
     if (au && request.method === 'POST') {
-      const op = { 'auth/start': '/start', 'auth/verify': '/verify', me: '/whois', 'me/name': '/name' }[au[1]];
+      const op = { 'auth/start': '/start', 'auth/verify': '/verify', me: '/whois', 'me/name': '/name', 'me/profile': '/profile' }[au[1]];
       const body = await request.text();
       if (op === '/start') { // a little per-address limit on top of the per-email one
         const ip = request.headers.get('cf-connecting-ip') || '';

@@ -3,6 +3,7 @@
 //   MEM=1300M chromium-run node tools/shoot-sptest.mjs
 import puppeteer from '/home/koobos/realay-app/build/uiharness/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js';
 import { findChrome } from '/home/koobos/ebike-compare/tools/lib/chrome.mjs';
+import { uiSignIn } from '../test/lib-member.mjs';
 const BASE = process.argv[2] || 'http://127.0.0.1:8799';
 const KEY = 'local-admin-key-for-dev-only-123';
 const OUT = new URL('./shots/', import.meta.url).pathname;
@@ -25,11 +26,10 @@ const code = await page.evaluate(async (KEY) => {
   return (await r.json()).code;
 }, KEY);
 await page.goto(BASE + '/', { waitUntil: 'load' }); await sleep(500);
-await page.type('#sem', `success+sptest${Date.now()}@simulator.amazonses.com`); await page.click('#sf1 button'); await sleep(800); await page.click('#sf2 button'); await sleep(1200);
+await uiSignIn(page, `success+sptest${Date.now()}@simulator.amazonses.com`, sleep);
 const lobby = await (await fetch(BASE + '/api/lobby')).json();
 await page.goto(BASE + '/m/' + code, { waitUntil: 'load' }); await sleep(1500);
-await page.type('#rname', 'Scott'); await page.select('#rstate', 'UT');
-await page.click('#radult'); await page.click('#rrules'); await page.click('#roptin');
+await page.click('#rrules'); await page.click('#roptin');
 await page.screenshot({ path: OUT + 'st1-entry.png', fullPage: true });
 await page.click('#spform button'); await sleep(800);
 await page.click('[data-bots="20"]'); await sleep(800);

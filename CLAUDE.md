@@ -35,6 +35,9 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
 - Sign-in is REQUIRED (12-03): `route()` shows `renderGate()` until signed in; server checks `whois()` on table/tourney
   create, table `sit` (attachment `member`, set at WS connect) and tourney `register`. DEV=1 servers let guests play
   (bot tests). Service worker is network-first (`sd-v2`): cache-first kept a phone on an old version.
+- Profile (12-03): every member fills `cleanProfile` once (name, birthday 18+, US address or 'XX'+country, phone,
+  news opt-in); `whois()` counts a member only with a finished profile. Sponsored entry takes state/age from it.
+  Tests sign up through `test/lib-member.mjs` (`makeMember`, `uiSignIn`).
 - Members (`src/members.js`, one `Members` DO): sign in with a 6-digit code emailed via SES (`src/mail.js`, hand-signed
   SigV4; secrets `SES_KEY`/`SES_SECRET`, var `MAIL_FROM`). Codes are TYPED (not links) so it works inside an installed
   iPhone app. A member IS a device identity: the first device's pid+token becomes the member's; other devices adopt it.

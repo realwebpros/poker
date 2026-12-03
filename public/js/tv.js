@@ -209,5 +209,34 @@ const TV = {
   },
 };
 
-export function openTV(code, helpers) { return TV.open(code, helpers); }
+export function openTV(code, helpers) { localStorage.setItem('sd.tvlast', code); return TV.open(code, helpers); }
+
+// /tv with no code: pick what this TV shows. One lobby fetch on open (no polling); if exactly one sponsored
+// game is listed it opens by itself, so a bar can bookmark wpn.us/tv and never type a code.
+export async function openTVHome(helpers) {
+  H = helpers;
+  TV.close();
+  document.body.classList.add('tvmode');
+  const last = localStorage.getItem('sd.tvlast');
+  const all = ((await fetch('/api/lobby').then((r) => r.json()).catch(() => null))?.tables) || [];
+  const sponsored = all.filter((t) => t.sponsor);
+  if (sponsored.length === 1 && !new URLSearchParams(location.search).has('pick')) return H.go(`/tv/${sponsored[0].id}`, true);
+  const item = (t) => `<a class="tvpick" href="/tv/${t.id}">${t.sponsor?.hasLogo ? `<img src="/api/m/${t.id}/logo" alt="">` : `<span class="tvpickic">${H.icon(t.sponsor ? 'trophy' : 'users')}</span>`}
+    <span><b>${H.esc(t.name)}</b><small>${t.sponsor ? `Sponsored by ${H.esc(t.sponsor.name)} · ${t.players} signed up` : `${t.mode === 'cash' ? 'Cash game' : 'Tournament'} · ${t.players} playing`}</small></span></a>`;
+  app().innerHTML = `<div class="tv tvhome">
+    <div class="tvbrand">${H.icon('tv')} Square Deal on this TV</div>
+    <h1>Pick a game to show</h1>
+    ${all.length ? `<div class="tvpicks">${[...sponsored, ...all.filter((t) => !t.sponsor)].map(item).join('')}</div>`
+      : '<p class="tvsub">No public games are on right now. A private game shows here by its code.</p>'}
+    <form class="tvcode"><input name="c" maxlength="6" placeholder="Game code" autocomplete="off" autocapitalize="characters"><button>Show it</button></form>
+    ${last ? `<p class="tvsub">Last shown here: <a href="/tv/${H.esc(last)}">${H.esc(last)}</a></p>` : ''}
+    <p class="tvsub">Tip: on any game, the TV icon (or the table menu, "Show on a TV") opens it here.</p>
+  </div>`;
+  app().querySelectorAll('a[href^="/tv/"]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); H.go(a.getAttribute('href')); }));
+  app().querySelector('.tvcode').onsubmit = (e) => {
+    e.preventDefault();
+    const c = e.target.c.value.trim().toUpperCase();
+    if (/^[A-Z0-9]{6}$/.test(c)) H.go(`/tv/${c}`);
+  };
+}
 export function closeTV() { TV.close(); }

@@ -251,7 +251,9 @@ function route() {
   if (tvMod) tvMod.closeTV();
   // The TV screen is a display, not a player: no sign-in.
   const tv = location.pathname.match(/^\/tv\/([A-Za-z0-9]{6})\/?$/);
-  if (tv) return import('./tv.js').then((m) => { tvMod = m; m.openTV(tv[1].toUpperCase(), { esc, fmt, cardHTML, icon, ordinal }); });
+  const H = { esc, fmt, cardHTML, icon, ordinal, go };
+  if (tv) return import('./tv.js').then((m) => { tvMod = m; m.openTV(tv[1].toUpperCase(), H); });
+  if (/^\/tv\/?$/.test(location.pathname)) return import('./tv.js').then((m) => { tvMod = m; m.openTVHome(H); });
   if (!member()) return renderGate();
   if (!member().complete) return renderProfileGate();
   const m = location.pathname.match(/^\/([tm])\/([A-Za-z0-9]{6})\/?$/);

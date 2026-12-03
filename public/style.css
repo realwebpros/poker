@@ -474,3 +474,20 @@ body.tvmode { background: #0f2a20; overflow: hidden; cursor: none; }
 .tvpod { display: flex; gap: 5vh; font-size: 3.6vh; font-weight: 700; }
 .tvpod span { color: #9fc9b5; margin-right: 1.2vh; }
 .tvoffer { font-size: 3.2vh; background: rgba(244,213,141,.16); border-radius: 2vh; padding: 1.6vh 3vh; max-width: 70vw; }
+
+/* TV picker (/tv with no code) */
+.tvhome{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:60px;text-align:center}
+.tvhome h1{font-size:64px;margin:0}
+.tvbrand{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:700;opacity:.85}
+.tvbrand svg{width:32px;height:32px}
+.tvpicks{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px;width:min(1300px,100%)}
+.tvpick{min-width:0;display:flex;align-items:center;gap:20px;padding:22px 26px;border-radius:18px;background:rgba(255,255,255,.08);color:#fff;text-decoration:none;text-align:left;font-size:30px}
+.tvpick:hover,.tvpick:focus{background:rgba(255,255,255,.16);outline:3px solid #f2d38a}
+.tvpick img,.tvpickic{width:76px;height:76px;border-radius:14px;background:#fff;object-fit:contain;flex:none;display:grid;place-items:center;color:#1f5c45}
+.tvpickic svg{width:40px;height:40px}
+.tvpick small{display:block;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.75;margin-top:4px}
+.tvcode{display:flex;gap:12px}
+.tvcode input{font:inherit;font-size:34px;width:300px;padding:14px 20px;border-radius:14px;border:0;text-transform:uppercase;letter-spacing:.12em;text-align:center}
+.tvcode button{font:inherit;font-size:30px;font-weight:700;padding:14px 30px;border-radius:14px;border:0;background:#f2d38a;color:#1d2a22;cursor:pointer}
+.tvhome .tvsub a{color:#f2d38a}
+.tvpick>span{min-width:0}

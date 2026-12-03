@@ -28,6 +28,7 @@ const ICONS = {
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  tv: '<rect width="20" height="15" x="2" y="3" rx="2"/><path d="m17 21-5-3-5 3"/>',
   user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
   bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
@@ -242,10 +243,15 @@ function renderGate() {
   open();
 }
 
+let tvMod = null;
 function route() {
   closeSheet();
   if (TABLE.ws || TABLE.code) TABLE.leave();
   if (TOURNEY.code) TOURNEY.leave();
+  if (tvMod) tvMod.closeTV();
+  // The TV screen is a display, not a player: no sign-in.
+  const tv = location.pathname.match(/^\/tv\/([A-Za-z0-9]{6})\/?$/);
+  if (tv) return import('./tv.js').then((m) => { tvMod = m; m.openTV(tv[1].toUpperCase(), { esc, fmt, cardHTML, icon, ordinal }); });
   if (!member()) return renderGate();
   if (!member().complete) return renderProfileGate();
   const m = location.pathname.match(/^\/([tm])\/([A-Za-z0-9]{6})\/?$/);
@@ -1263,6 +1269,7 @@ const TABLE = {
     let html = mtt ? `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('trophy')} Tournament standings</button>`
       : `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('share')} Invite friends · code ${S.table.id}</button>`;
     html += rows.map(([a, b]) => `<div class="list-item"><span class="muted">${a}</span><b>${esc(b)}</b></div>`).join('');
+    html += `<a class="list-item" href="/tv/${S.tourney?.mtt || S.table.id}" target="_blank"><span>${icon('tv')} Show on a TV</span><span class="small muted">big screen for the room</span></a>`;
     html += `<div class="list-item"><span class="muted">Screen</span><span class="seg" style="margin:0"><button type="button" data-view="table" class="${UI.view === 'table' ? 'on' : ''}">Table</button><button type="button" data-view="across" class="${UI.view === 'across' ? 'on' : ''}">Seated</button><button type="button" data-view="story" class="${UI.view === 'story' ? 'on' : ''}">Story</button></span></div>`;
     if (S.tourney && !mtt) html += `<button class="btn" id="places" style="width:100%;margin-top:12px">${icon('trophy')} Places so far</button>`;
     if (S.table.seats.some((x) => x && x.buyIns > 1) || s.mode === 'cash') {
@@ -1528,6 +1535,7 @@ const TOURNEY = {
     app.innerHTML = `<div class="home tourney">
       <div class="row thead"><button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
         <div style="flex:1;min-width:0"><div class="brand" style="margin:0">${icon('trophy')}${esc(set.name)}</div><div class="small muted">Code <b>${T.id}</b> · ${T.status === 'waiting' ? 'signing up' : T.status === 'finished' ? 'finished' : T.status === 'paused' ? 'paused' : 'playing'}</div></div>
+        <a class="iconbtn" href="/tv/${T.id}" target="_blank" aria-label="TV screen" title="Open the TV screen">${icon('tv')}</a>
         <button class="iconbtn" id="share" aria-label="Invite">${icon('share')}</button></div>
       ${sp && sp.test ? '<div class="testbar">TEST RUN: bots allowed, hidden from the public list, prize claims are marked TEST.</div>' : ''}
       ${sp ? `<div class="card-panel sponsorcard">

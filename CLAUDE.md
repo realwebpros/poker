@@ -47,6 +47,11 @@ LIVE at https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Sing
   storage `logo` served at `/api/m/CODE/logo`. Entry needs a member (looked up at WS connect), 18+, rules, US state;
   one per email, no bots. Winner claim form -> `M.claims`, emailed to `CLAIMS_TO` + the winner. `/rules?m=CODE` =
   official rules built from the settings. Test: `node test/sponsored.mjs` (local only), shots `tools/shoot-sponsored.mjs`.
+- Bar TV (12-03): `/tv/CODE` (no sign-in; `public/js/tv.js`, dynamic import from `route()`), for a tournament or a table.
+  Waiting = sponsor, prizes, countdown, names, big QR; playing = one table drawn top-down (rotates every 40 s) + side
+  panel (sponsor, blinds clock, players left, chip leaders, QR); finished = winner + podium + offer. WebSockets only,
+  no polling. Links: tourney page TV icon, table menu "Show on a TV". Shots: `tools/shoot-tv.mjs [bots]` (house bots
+  play tight: a full run takes well over 5 min) and `tools/shoot-tv-done.mjs CODE` (after `test/mtt.mjs` finishes one).
 - Admin Close: `/api/admin/close` -> `/admin-close` on the DO (sends `{t:'closed'}`, deletes everything); Lobby keeps an
   `x:CODE` tombstone for an hour so late pings don't re-list it.
 - Admin: `/admin` (`public/admin.html`), key in secret `ADMIN_KEY`, link saved in `~/forclaude/squaredeal-admin.txt`

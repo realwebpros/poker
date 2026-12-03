@@ -230,3 +230,4 @@ a { color: var(--accent); }
 .standings .list-item b { width: 40px; }
 @media (max-width: 420px) { .tstat > b { font-size: 17px; } .tstats { gap: 6px; } }
 a.btn { text-decoration: none; }
+.bottag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: #eef0f3; color: var(--ink-2); padding: 1px 5px; border-radius: 5px; vertical-align: 1px; }

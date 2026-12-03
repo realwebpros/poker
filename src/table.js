@@ -2,6 +2,7 @@
 // WebSocket, deals each hand with the provably fair shuffle, and keeps every hand's proof.
 import { DurableObject } from 'cloudflare:workers';
 import { nextDeal, startHand, act, legal, timeoutAction, pot } from '../public/js/engine.js';
+import { botMove } from '../public/js/bot.js';
 import { DRAND, roundAt, roundTime, randomHex, sha256Hex, hexToBytes, shuffleDeck } from '../public/js/shuffle.js';
 
 const IDLE_REVEAL_MS = 30 * 60 * 1000; // sealed proofs open after 30 quiet minutes
@@ -10,6 +11,11 @@ const PAUSE_AFTER_FOLD = 2500;
 const PAUSE_AFTER_SHOWDOWN = 6000;
 const KEEP_HANDS = 1000;
 const MAX_CHAT = 40;
+export const BOT_NAMES = ['Ada', 'Bix', 'Cleo', 'Dash', 'Echo', 'Fitz', 'Gus', 'Hazel', 'Iggy', 'Juno', 'Kit', 'Lou', 'Moss', 'Nell', 'Otto', 'Pip'];
+export const randomBotName = (taken) => {
+  const free = BOT_NAMES.filter((n) => !taken.some((t) => t.toLowerCase() === n.toLowerCase()));
+  return free.length ? free[crypto.getRandomValues(new Uint32Array(1))[0] % free.length] : 'Bot ' + (taken.length + 1);
+};
 
 export const BLIND_LADDER = [
   [5, 10], [10, 20], [15, 30], [25, 50], [50, 100], [75, 150], [100, 200], [150, 300], [200, 400], [300, 600],
@@ -263,6 +269,17 @@ export class Table extends DurableObject {
         T.notice = `Blinds are now ${T.settings.sb}/${T.settings.bb} from the next hand`;
         break;
       }
+      case 'addbot': {
+        if (!isHost || T.mtt) return;
+        if (T.settings.mode === 'tourney' && T.status !== 'waiting') return err('Add bots before the tournament starts');
+        const free = T.seats.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
+        if (!free.length) return err('No empty seats');
+        const want = Number(msg.seat);
+        const i = free.includes(want) ? want : free[0];
+        const name = randomBotName(T.seats.filter(Boolean).map((x) => x.name));
+        T.seats[i] = { pid: 'bot' + randomHex(8), name, stack: T.settings.startStack, buyIns: 1, away: false, timeouts: 0, sitOut: false, bot: true };
+        break;
+      }
       case 'kick': {
         if (!isHost) return;
         const i = Number(msg.seat);
@@ -324,8 +341,12 @@ export class Table extends DurableObject {
     if (T.hand && T.hand.street !== 'done' && T.deadline && now >= T.deadline - 50) {
       const seatIdx = T.hand.toAct;
       const s = T.seats[seatIdx];
-      timeoutAction(T, seatIdx);
-      if (s) { s.timeouts = (s.timeouts || 0) + 1; if (s.timeouts >= 2) s.away = true; }
+      if (s && s.bot) {
+        this.botAct(seatIdx);
+      } else {
+        timeoutAction(T, seatIdx);
+        if (s) { s.timeouts = (s.timeouts || 0) + 1; if (s.timeouts >= 2) s.away = true; }
+      }
       this.afterAction();
     }
     if (now - T.lastActivity > IDLE_REVEAL_MS && T.sealed.length) await this.revealAll();
@@ -441,17 +462,31 @@ export class Table extends DurableObject {
       else break;
     }
     if (h && h.street !== 'done') {
-      T.deadline = Date.now() + T.settings.turnSeconds * 1000;
+      const s = T.seats[h.toAct];
+      // A bot "thinks" for a second or two, then the alarm makes its move.
+      T.deadline = Date.now() + (s && s.bot ? 900 + Math.floor(Math.random() * 1400) : T.settings.turnSeconds * 1000);
     } else {
       T.deadline = null;
       if (h && !h.endedAt) this.endHand();
     }
   }
 
+  botAct(seat) {
+    const T = this.T;
+    const h = T.hand;
+    const L = legal(T, seat);
+    if (!L) return;
+    // Only its own cards and what is on the table: the same view a person in that seat has.
+    const move = botMove({ hole: h.players[seat].hole, board: h.board, legal: L, stack: T.seats[seat].stack, bb: T.settings.bb });
+    const r = act(T, seat, move);
+    if (!r.ok) timeoutAction(T, seat);
+  }
+
   endHand() {
     const T = this.T;
     const h = T.hand;
     h.endedAt = Date.now();
+    if (T.settings.mode === 'cash') for (const s of T.seats) if (s && s.bot && s.stack === 0) { s.stack = T.settings.startStack; s.buyIns += 1; }
     const rec = {
       v: 1, table: T.id, hand: h.no, mode: T.settings.mode, blinds: h.blinds,
       commit: h.proof.commit, committedRound: h.proof.committedRound, serverSeed: h.proof.serverSeed,
@@ -507,7 +542,7 @@ export class Table extends DurableObject {
       const free = T.seats.map((s, i) => (s ? -1 : i)).filter((i) => i >= 0);
       if (!free.length) break;
       const i = free[crypto.getRandomValues(new Uint32Array(1))[0] % free.length];
-      T.seats[i] = { pid: p.pid, name: p.name, stack: p.stack, buyIns: 1, away: !!p.away, timeouts: 0, sitOut: false };
+      T.seats[i] = { pid: p.pid, name: p.name, stack: p.stack, buyIns: 1, away: !!p.away, timeouts: 0, sitOut: false, bot: !!p.bot };
       if (p.tokenHash) T.auth[p.pid] = p.tokenHash;
       delete T.mtt.moved[p.pid];
     }
@@ -611,7 +646,7 @@ export class Table extends DurableObject {
     const mySeat = T.seats.findIndex((s) => s && s.pid === pid);
     const seats = T.seats.map((s, i) => s && {
       name: s.name, stack: s.stack, away: !!s.away, buyIns: s.buyIns, place: s.place || null,
-      connected: connected.has(s.pid), host: s.pid === T.hostPid, me: i === mySeat,
+      connected: !!s.bot || connected.has(s.pid), host: s.pid === T.hostPid, me: i === mySeat, bot: !!s.bot,
     });
     let hand = null;
     if (h) {

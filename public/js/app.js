@@ -26,6 +26,7 @@ const ICONS = {
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
 };
 const icon = (n) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -120,6 +121,7 @@ function renderHome() {
       <div class="row">
         <button class="btn primary" id="new" style="flex:1">${icon('plus')} New table</button>
       </div>
+      <button class="btn ghost" id="practice" style="width:100%;margin-top:8px">${icon('bot')} Practice against bots</button>
     </div>
 
     <div class="card-panel">
@@ -142,12 +144,23 @@ function renderHome() {
       <div id="lobby"><div class="empty">Looking…</div></div>
     </div>
 
-    <p class="foot"><a href="/fair">How the shuffle is kept honest</a> · Play chips only, no real money.</p>
+    <p class="foot"><a href="/fair">How the shuffle is kept honest</a> · <a href="/terms">Terms</a> · Play chips only, no real money.</p>
   </div>`;
 
   const nameEl = app.querySelector('#name');
   nameEl.addEventListener('change', () => setName(nameEl.value));
   app.querySelector('#new').onclick = () => { setName(nameEl.value); newTableSheet(); };
+  app.querySelector('#practice').onclick = async (e) => {
+    setName(nameEl.value);
+    e.target.disabled = true;
+    const settings = { mode: 'cash', name: 'Practice', bb: 20, sb: 10, startStack: 2000, maxSeats: 6, turnSeconds: 60, proofs: 'hand', public: false };
+    try {
+      const { code } = await api('/api/tables', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token, settings }) });
+      remember(code, 'Practice');
+      UI.practice = code; // on arrival: sit me down and fill three seats with bots
+      go(`/t/${code}`);
+    } catch (err) { toast(err.message); e.target.disabled = false; }
+  };
   app.querySelector('#joinform').onsubmit = (e) => {
     e.preventDefault();
     setName(nameEl.value);
@@ -325,6 +338,11 @@ const TABLE = {
     }
     if (S.me.seat >= 0) this.keepAwake();
     if (S.tourney && S.table.status === 'finished' && prev && prev.table.status !== 'finished') setTimeout(() => this.standings(), 1800);
+    if (UI.practice === S.table.id) {
+      UI.practice = null;
+      if (S.me.seat < 0) this.ws.send(JSON.stringify({ t: 'sit', seat: 0, name: getName() || 'You' }));
+      for (const seat of [2, 3, 4]) this.ws.send(JSON.stringify({ t: 'addbot', seat }));
+    }
     if (S.me.out && prev && !prev.me.out) toast(`You finished ${ordinal(S.me.out)}`, 5000);
     this.render();
     this.checkProofs();
@@ -505,7 +523,7 @@ const TABLE = {
       }
       html += `<div class="${cls.join(' ')}" style="left:${p.x}%;top:${p.y}%" data-seat="${i}">
         <div class="cards">${cards}</div>
-        <div class="plate"><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline">${tagline}</div>` : ''}${timer}</div>
+        <div class="plate"><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}${s.bot ? ' <span class="bottag">bot</span>' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline">${tagline}</div>` : ''}${timer}</div>
         ${extra.join('')}</div>`;
       if (hp && live && hp.committed > 0) {
         const b = pos(i, 31, 30);
@@ -560,7 +578,7 @@ const TABLE = {
     }
     if (S.pending) return this.nextHandText();
     const ready = S.table.seats.filter((s) => s && s.stack > 0 && !s.away).length;
-    if (ready < 2) return h ? 'Waiting for another player…' : `Waiting for players. Share the code <b>${S.table.id}</b>.`;
+    if (ready < 2) return h ? 'Waiting for another player…' : `Waiting for players. Share the code <b>${S.table.id}</b>${S.me.host ? ', or add a bot' : ''}.`;
     return '';
   },
 
@@ -639,6 +657,8 @@ const TABLE = {
         return;
       }
       if (mode === 'cash' && seat.stack === 0 && !(h && h.street !== 'done' && h.players[S.me.seat])) parts.push(`<button class="btn primary" data-do="rebuy">Buy back in · ${fmt(st().startStack)}</button>`);
+      const lonely = S.table.seats.filter((x) => x && x.stack > 0).length < 2 || (mode === 'tourney' && S.table.status === 'waiting');
+      if (S.me.host && lonely && mode !== 'mtt' && S.table.seats.some((x) => !x)) parts.push(`<button class="btn" data-do="addbot">${icon('bot')} Add a bot</button>`);
       if (S.me.host && mode === 'tourney' && S.table.status === 'waiting') parts.push(`<button class="btn primary" data-do="start">${icon('play')} Start tournament</button>`);
       if (S.me.host && mode === 'tourney' && S.table.status === 'finished') parts.push(`<button class="btn primary" data-do="reset">${icon('refresh')} Play again</button>`);
       if (seat.away) parts.push(`<button class="btn primary" data-do="back">I'm back</button>`);
@@ -651,6 +671,7 @@ const TABLE = {
     el.querySelectorAll('[data-do]').forEach((b) => (b.onclick = () => {
       const d = b.dataset.do;
       if (d === 'rebuy') this.send({ t: 'rebuy' });
+      if (d === 'addbot') this.send({ t: 'addbot' });
       if (d === 'start') this.send({ t: 'start' });
       if (d === 'reset') { if (confirm('Start a new tournament with the same players?')) this.send({ t: 'reset' }); }
       if (d === 'away') this.send({ t: 'away', on: true });
@@ -732,6 +753,7 @@ const TABLE = {
       if (S.table.status === 'paused') html += `<button class="btn primary" data-h="start">${icon('play')} Resume</button>`;
       if (s.mode === 'cash') html += `<button class="btn" data-h="blinds">Change blinds</button>`;
       if (S.proofs.sealed) html += `<button class="btn" data-h="reveal">${icon('lock')} Open proofs now</button>`;
+      if (!S.tourney?.mtt && S.table.seats.some((x) => !x) && (s.mode === 'cash' || S.table.status === 'waiting')) html += `<button class="btn" data-h="addbot">${icon('bot')} Add a bot</button>`;
       html += `<button class="btn" data-h="reset">${icon('refresh')} ${s.mode === 'tourney' ? 'New tournament' : 'Reset everyone\'s chips'}</button>`;
       html += '</div>';
       const others = S.table.seats.map((x, i) => [x, i]).filter(([x]) => x && !x.host);
@@ -906,6 +928,7 @@ const TOURNEY = {
       main = `<h2>Sign-ups are open</h2><p class="muted" style="margin-top:0"><b>${total}</b> signed up${set.maxPlayers < 90 ? ` of ${set.maxPlayers}` : ''}. When the host starts, everyone is seated at random over ${Math.max(1, Math.ceil(total / set.tableSize))} table${Math.ceil(total / set.tableSize) > 1 ? 's' : ''} of up to ${set.tableSize}.</p>`;
       if (me.registered) main += `<div class="row wrap"><span class="pill green">✓ You're in as ${esc(me.name)}</span><button class="btn ghost small" data-do="unregister">Leave the list</button></div>`;
       else main += `<form class="row" id="regform"><input class="input" id="rname" maxlength="20" placeholder="Your name" value="${esc(getName())}" autocomplete="nickname" style="flex:1"><button class="btn primary">Sign me up</button></form>`;
+      if (me.host) main += `<div class="row wrap" style="margin-top:12px"><button class="btn small" data-bots="1">${icon('bot')} Add a bot</button><button class="btn small" data-bots="5">Add 5 bots</button></div>`;
       if (me.host) main += `<button class="btn primary" data-do="start" style="width:100%;margin-top:14px" ${total < 2 ? 'disabled' : ''}>${icon('play')} Start the tournament</button><div class="small muted" style="margin-top:6px">Nobody can sign up once it starts.</div>`;
     } else if (T.status === 'finished') {
       const w = T.places.find((p) => p.place === 1);
@@ -929,7 +952,7 @@ const TOURNEY = {
         ? (me.host && !p.me ? `<button class="btn small ghost" data-remove="${esc(p.name)}">Remove</button>` : '')
         : p.place === 1 ? `<span class="pill amber">${icon('trophy')} Winner</span>`
         : p.place ? '' : `<span class="muted">${fmt(p.stack)}${p.table ? ` · T${p.table}` : ''}</span>`;
-      return `<div class="list-item ${p.me ? 'mine' : ''}"><span>${left}${esc(p.name)}${p.me ? ' <span class="small muted">(you)</span>' : ''}</span>${right}</div>`;
+      return `<div class="list-item ${p.me ? 'mine' : ''}"><span>${left}${esc(p.name)}${p.bot ? ' <span class="bottag">bot</span>' : ''}${p.me ? ' <span class="small muted">(you)</span>' : ''}</span>${right}</div>`;
     }).join('') || '<div class="empty">Nobody yet. Share the code so friends can sign up.</div>';
 
     const info = [
@@ -960,6 +983,7 @@ const TOURNEY = {
       if (d === 'pause' && !confirm('Pause every table after its current hand? The blind clock stops too.')) return;
       this.send({ t: d });
     }));
+    app.querySelectorAll('[data-bots]').forEach((b) => (b.onclick = () => this.send({ t: 'addbot', count: Number(b.dataset.bots) })));
     app.querySelectorAll('[data-remove]').forEach((b) => (b.onclick = () => { if (confirm(`Take ${b.dataset.remove} off the list?`)) this.send({ t: 'remove', name: b.dataset.remove }); }));
     const f = app.querySelector('#regform');
     if (f) f.onsubmit = (e) => {

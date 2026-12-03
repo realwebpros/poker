@@ -2,8 +2,8 @@
 // runs the blind clock, gives out places, and moves players between tables as people go out.
 // The tables themselves are ordinary Table objects (mode 'mtt') that report here after every hand.
 import { DurableObject } from 'cloudflare:workers';
-import { cleanSettings, cleanText, levelInfo } from './table.js';
-import { sha256Hex } from '../public/js/shuffle.js';
+import { cleanSettings, cleanText, levelInfo, randomBotName } from './table.js';
+import { sha256Hex, randomHex } from '../public/js/shuffle.js';
 
 const DELETE_AFTER_MS = 45 * 24 * 3600 * 1000;
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -103,6 +103,16 @@ export class Tourney extends DurableObject {
         delete M.players[pid];
         break;
       }
+      case 'addbot': {
+        if (!isHost || M.status !== 'waiting') return;
+        if (Object.keys(M.players).length >= M.settings.maxPlayers) return err('The tournament is full');
+        const n = Math.min(20, Math.max(1, Math.floor(Number(msg.count)) || 1));
+        for (let k = 0; k < n && Object.keys(M.players).length < M.settings.maxPlayers; k++) {
+          const name = randomBotName(Object.values(M.players).map((p) => p.name));
+          M.players['bot' + randomHex(8)] = { name, stack: M.settings.startStack, table: null, place: null, at: Date.now(), bot: true };
+        }
+        break;
+      }
       case 'remove': { // host takes someone off the list before the start
         if (!isHost || M.status !== 'waiting') return;
         const target = Object.entries(M.players).find(([, p]) => p.name === msg.name);
@@ -180,7 +190,7 @@ export class Tourney extends DurableObject {
 
   seatInfo(pid) {
     const p = this.M.players[pid];
-    return { pid, name: p.name, stack: p.stack, tokenHash: this.M.auth[pid] };
+    return { pid, name: p.name, stack: p.stack, tokenHash: this.M.auth[pid], bot: !!p.bot };
   }
 
   // A table finished a hand (or cannot deal). Give out places, balance the tables, answer with what to do.
@@ -339,7 +349,7 @@ export class Tourney extends DurableObject {
     const started = M.status !== 'waiting';
     const L = started ? levelInfo(M.clock, M.settings) : null;
     const list = Object.entries(M.players).map(([p, x]) => ({
-      name: x.name, stack: x.stack, place: x.place, table: x.table ? M.tables[x.table].no : null, me: p === pid, at: x.at,
+      name: x.name, stack: x.stack, place: x.place, table: x.table ? M.tables[x.table].no : null, me: p === pid, at: x.at, bot: !!x.bot,
     }));
     if (started) list.sort((a, b) => (a.place || 0) - (b.place || 0) || b.stack - a.stack);
     else list.sort((a, b) => a.at - b.at);

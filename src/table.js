@@ -111,6 +111,16 @@ export class Table extends DurableObject {
       return json({ ok: true });
     }
     if (!this.T) return json({ error: 'No table with that code' }, 404);
+    if (path === '/admin-close' && request.method === 'POST') {
+      // Closed from the admin page: tell everyone, then forget the table completely.
+      for (const ws of this.ctx.getWebSockets()) {
+        try { ws.send(JSON.stringify({ t: 'closed', text: 'This table was closed.' })); ws.close(4000, 'closed'); } catch {}
+      }
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      this.T = null;
+      return json({ ok: true });
+    }
     if (path.startsWith('/mtt/') && this.T.mtt) return this.mttMessage(path, await request.json());
     if (path === '/info') return json(this.publicInfo());
     if (path === '/rtc-check' && request.method === 'POST') {

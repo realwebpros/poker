@@ -44,6 +44,18 @@ export class Tourney extends DurableObject {
       return json({ ok: true });
     }
     if (!this.M) return json({ error: 'No tournament with that code' }, 404);
+    if (path === '/admin-close' && request.method === 'POST') {
+      // Closed from the admin page: close every one of its tables, tell everyone, then forget it.
+      const codes = Object.keys(this.M.tables);
+      for (const code of codes) await this.env.TABLE.get(this.env.TABLE.idFromName(code)).fetch('https://table/admin-close', { method: 'POST' }).catch(() => {});
+      for (const ws of this.ctx.getWebSockets()) {
+        try { ws.send(JSON.stringify({ t: 'closed', text: 'This tournament was closed.' })); ws.close(4000, 'closed'); } catch {}
+      }
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      this.M = null;
+      return json({ ok: true, tables: codes });
+    }
     if (path === '/info') return json(this.publicInfo());
     if (path === '/ws') return this.connect(request, url);
     if (path === '/report' && request.method === 'POST') return json(await this.report(await request.json()));

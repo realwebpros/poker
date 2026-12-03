@@ -91,6 +91,19 @@ export default {
       return res;
     }
 
+    if (path === '/api/admin/close' && request.method === 'POST') {
+      const key = request.headers.get('x-admin-key') || '';
+      if (!env.ADMIN_KEY || key.length < 20 || !timingSafe(key, env.ADMIN_KEY)) return json({ error: 'Not allowed' }, 403);
+      const b = await request.json().catch(() => ({}));
+      const id = String(b.id || '').toUpperCase();
+      if (!/^[A-Z0-9]{4,8}$/.test(id)) return json({ error: 'bad id' }, 400);
+      const ns = b.kind === 'tourney' ? env.TOURNEY : env.TABLE;
+      const r = await ns.get(ns.idFromName(id)).fetch(`https://${b.kind === 'tourney' ? 'tourney' : 'table'}/admin-close`, { method: 'POST' });
+      const out = await r.json().catch(() => ({}));
+      await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/forget', { method: 'POST', body: JSON.stringify({ ids: [id, ...(out.tables || [])] }) });
+      return json({ ok: true, found: r.ok });
+    }
+
     if (path === '/api/admin/games') {
       const key = request.headers.get('x-admin-key') || '';
       if (!env.ADMIN_KEY || key.length < 20 || !timingSafe(key, env.ADMIN_KEY)) return json({ error: 'Not allowed' }, 403);
@@ -114,8 +127,20 @@ export class Lobby extends DurableObject {
     // Admin registry: one storage row per table or tournament ("g:CODE"), kept 45 days after last use.
     if (url.pathname === '/seen') {
       const info = await request.json();
+      const shut = await this.ctx.storage.get('x:' + info.id); // closed by the admin: ignore late pings
+      if (shut && info.last - shut < 3600000) return json({ ok: true, closed: true });
       const old = await this.ctx.storage.get('g:' + info.id);
       await this.ctx.storage.put('g:' + info.id, { ...old, ...info, first: old?.first || info.last });
+      return json({ ok: true });
+    }
+    if (url.pathname === '/forget') {
+      const { ids } = await request.json();
+      await this.ctx.storage.delete(ids.map((id) => 'g:' + id));
+      const at = Date.now();
+      await this.ctx.storage.put(Object.fromEntries(ids.map((id) => ['x:' + id, at])));
+      const tables = (await this.ctx.storage.get('tables')) || {};
+      for (const id of ids) delete tables[id];
+      await this.ctx.storage.put('tables', tables);
       return json({ ok: true });
     }
     if (url.pathname === '/games') {
@@ -129,6 +154,8 @@ export class Lobby extends DurableObject {
     const now = Date.now();
     if (url.pathname === '/update') {
       const info = await request.json();
+      const shut = await this.ctx.storage.get('x:' + info.id);
+      if (shut && now - shut < 3600000) return json({ ok: true, closed: true });
       if (info.public && (info.players > 0 || info.mode === 'mtt')) tables[info.id] = { ...info, at: now };
       else delete tables[info.id];
       for (const [k, v] of Object.entries(tables)) if (now - v.at > 6 * 3600 * 1000) delete tables[k];

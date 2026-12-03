@@ -301,6 +301,7 @@ const TABLE = {
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'state') this.onState(m);
+      else if (m.t === 'closed') { this.closing = true; toast(m.text); go('/'); }
       else if (m.t === 'error') toast(m.text);
     };
     ws.onclose = () => {
@@ -1161,6 +1162,7 @@ const TOURNEY = {
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'state') this.onState(m);
+      else if (m.t === 'closed') { this.closing = true; toast(m.text); go('/'); }
       else if (m.t === 'error') toast(m.text);
     };
     ws.onclose = () => {

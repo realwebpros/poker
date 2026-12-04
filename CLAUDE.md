@@ -57,8 +57,8 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
   Links: tourney page TV icon, table menu "Show on a TV". Shots: `tools/shoot-tv.mjs [bots]` (house bots
   play tight: a full run takes well over 5 min) and `tools/shoot-tv-done.mjs CODE` (after `test/mtt.mjs` finishes one).
 - Organizers (12-03): only they start tables and tournaments. A member is one when the admin switches it on in /admin
-  (Members card, `POST /api/admin/organizer` -> Members `/organizer`, `whois().organizer`), or the device carries the
-  admin key (`sd.admin`, sent as x-admin-key by `api()`). Everyone else gets only "Practice against bots" (`practice:true`:
+  (Members card, `POST /api/admin/organizer` -> Members `/organizer`, `whois().organizer`); admins (`isAdmin()`: admin flag,
+  or the x-admin-key header from a script) can too. Everyone else gets only "Practice against bots" (`practice:true`:
   the worker forces private practice settings). DEV skips the check so the bot tests still make tables.
 - Admin Close: `/api/admin/close` -> `/admin-close` on the DO (sends `{t:'closed'}`, deletes everything); Lobby keeps an
   `x:CODE` tombstone for an hour so late pings don't re-list it.
@@ -69,7 +69,9 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
 - Google sign-in (12-03): `src/google.js` checks the ID token (Google JWKS, aud/iss/exp/email_verified); `/api/auth/google`
   -> Members `/google` -> same `signIn()` as the email code. Var `GOOGLE_CLIENT_ID` (GCP project `abesden-login`, origin
   https://abesden.com only), so `/api/auth/config` returns it only on host abesden.com; wpn.us shows email codes only.
-  Tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
+- Lobby registry: tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
+
+History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT.md`.
 
 ## Fairness flow
 commit sha256(serverSeed) + pick a FUTURE drand quicknet round -> players' phones send seeds -> at that round:

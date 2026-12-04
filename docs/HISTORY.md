@@ -1,0 +1,69 @@
+# History
+
+What shipped, when, and why. Newest last. Commit SHAs in brackets. The open punch list is `NEXT.md`.
+
+## 2026-12-03: built and launched in one day
+
+Scott asked for "like WSOP, just hold'em", with the most open, honest shuffle possible. His decisions: Texas Hold'em only,
+**play chips only** (Utah bans gambling), private tables with friends first, a PWA, and tournaments.
+
+**The game** [9ea4601]
+- Cash games and sit-and-go tournaments, one Durable Object per table, WebSockets.
+- Provably fair shuffle: server seed commitment + every player's phone seed + a future drand round, HMAC into
+  Fisher-Yates. Each phone checks opened hands; `/verify` checks any hand by hand. The message `squaredeal/v1|` is frozen.
+- Keep-alive pings answered without waking the table (request budget) [9c07819].
+- Repo made PUBLIC (shuffle, verifier and engine MIT; the rest all rights reserved) [9b4cc7d].
+
+**Bigger games and company**
+- Big multi-table tournaments, up to 90 players: balancing, merging, standings at `/m/CODE` [fcac212].
+- Terms page; house bots for practice and to fill tournaments [4c53808]. Bots never play on alone at cash tables:
+  a bot-only table once ran 93 hands unattended [0cebbf6].
+- Webcams on Cloudflare Realtime [cf435e9]; "spotlight" (Scott's idea): your face shows on your turn or while you hold
+  Talk [270d9cb].
+- First domain wpn.us; www redirect had to be a zone rule [3ddb9e4].
+
+**Making hands easy to follow**
+- Move labels, move list, fold animation, hand names [270d9cb].
+- Story view (a hand as a conversation) [e5b6589]. Scott found it "way harder for my brain to understand", so the
+  Table view stayed the main screen and Story moved to the menu [0f4e533].
+- Seated view (3D from your chair) [88a08ac]: the default on phones, flat Table on computers, as Scott preferred [660f61e].
+- Steady action bar; chips slide to the winner [71c3ea0].
+
+**Admin, members, sponsors**
+- Admin page; Close a game for good (players sent home, data deleted, late pings ignored) [e05a5ef].
+- Members by emailed 6-digit code (typed, not a link, so it works in an installed iPhone app) + sponsored tournaments:
+  free entry, sponsor prize, official rules page, entry checks, prize claims [8b99ef4]. Email from noreply@wpn.us [e135ee4].
+- Money talk: Scott asked about pooled entry fees. A pot from entry fees is gambling; free entry with a sponsor's prize
+  is the safe route. Monetization he chose: sponsored freerolls (bar leagues and home-game clubs pitched, not built).
+- Sign-in required to play [871f687]. Lesson: the cache-first service worker kept Scott's phone on the old app, so the
+  worker went network-first and `tools/deploy.sh` stamps `?v=` on app.js and style.css [449c8e2]. Always deploy with it.
+- Sponsored test runs, sponsor card at each blind level, thank-you offer, opt-in list, sponsor report [0a4d774].
+- Private sponsored tournaments + company email lock, for team nights and customer events [1543736].
+- Member profile once (name, birthday 18+, address, phone, news opt-in) [a26fca6].
+
+**Bar TV**
+- `/tv/CODE` for a venue's TV: sign-up screen with QR, live table + blinds + leaders, winner screen [b7f1e37].
+- `/tv` with no code: a picker [f6e03d1].
+- Only organizers start tables and tournaments; everyone else plays, joins or practices vs bots [b61f9c7].
+
+**The name: Abe’s Den**
+- Rejected: Square Deal (taken; "square" = nerd and Square payments), WPN (= Winning Poker Network, real money),
+  Lodge Night (too long). Scott picked Abe’s Den and bought abesden.com.
+- Logo 4a: red penny seal "ABE’S DEN / IN FAIR PLAY WE TRUST" with a three-card fan: ace of spades, the "Ace of Cabins"
+  in front, an "Ace of Riverboats" [941a22e]. He turned down a drawn Abe face, green with a hat (reads Irish), "No. 16",
+  and symbols that don't say "game".
+- Renamed and LIVE at abesden.com; wpn.us still serves it [a51d2e2].
+
+**Safer admin, Google sign-in**
+- Scott asked if email codes were insecure. Codes are standard and as safe as the email account (15 min, 5 tries,
+  5 per hour). The weak spot was the admin key link, so admin became a member flag and key links stopped working
+  [c4ebf11].
+- Sign in with Google in its own GCP project `abesden-login` (the shared web-pros OAuth app is over Google's limit of
+  10 sites) [6a8e71e]; switched on, abesden.com only [621259b]. Scott signed in with Google and reached /admin.
+
+**Venue TV address**
+- Scott: a bar runs the Simpleshow app on a Fire Stick and adds Abe’s Den as a Web page slide. Tournament codes change
+  every week, so `/tv/joes-pub` is a fixed address per bar that always shows its current or next game [19940d6].
+
+## 2026-12-04
+- Listed on webpros.net/work [c74c145].

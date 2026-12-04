@@ -1,5 +1,5 @@
 # Next
-- Pick the final name + domain, then attach the custom domain to the Worker.
+- [x] Name + domain: Abe’s Den at abesden.com (12-03).
 - Full BLS signature check of drand in the browser (now: randomness == sha256(signature) + cross-check drand's own relay).
 - Big tournaments: late sign-up, re-entry, "Play again", and hand-for-hand play near the end (now moves happen between each table's own hands).
 - "Mental poker" zero-trust tables for private games (no one, not even the server, sees cards).
@@ -7,13 +7,13 @@
 
 ## Members + sponsored tournaments (2026-12-03)
 - [x] Scott runs `bash ~/forclaude/wpn-email-setup.sh` (DNS for wpn.us in SES + worker SES secrets; both were blocked for Claude).
-- [x] Once SES shows wpn.us verified: set `MAIL_FROM` to `Square Deal <noreply@wpn.us>` in wrangler.jsonc and redeploy.
+- [x] Once SES shows wpn.us verified: set `MAIL_FROM` to `Abe’s Den <noreply@wpn.us>` in wrangler.jsonc and redeploy.
 - [ ] Lawyer reads one generated `/rules?m=CODE` page before the first real prize.
 - [ ] Sponsor billing is offline for now (invoice); Stripe later if it sells.
 - [ ] Lobby `r:ip:*` rate rows are never pruned (tiny); prune if the Lobby grows.
 
 ## Next up (Scott, 2026-12-03)
-- [x] **Bar TV view** (LIVE 12-03 at wpn.us/tv/CODE; next: a Simpleshow slide that shows it): a big-screen page for a venue's TV (e.g. /tv/CODE): sponsor logo, live standings, the final table
+- [x] **Bar TV view** (LIVE 12-03 at /tv/CODE; venue address /tv/joes-pub for a Simpleshow Web page slide, 12-03): a big-screen page for a venue's TV (e.g. /tv/CODE): sponsor logo, live standings, the final table
       big, blind clock, "join from your phone" QR. Ties to Simpleshow (which already runs TVs in businesses).
 - [ ] **Paid private tables**: the host pays a small fee to create a private table and invites family/crew; players free.
       Fee is for the software, never tied to chips or prizes (keeps it clear of gambling). Needs Stripe + a price decision.

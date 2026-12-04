@@ -24,3 +24,6 @@
 
 ## Ideas (Scott, 12-03)
 - Same concept beyond Hold'em: other card/table games on the same rails (members, sponsors, TV, cams, fair shuffle). Not started.
+
+## 2026-12-04
+Listed on webpros.net/work (Free public sites card: web, phone app, bar TV; "Free · play chips only, no gambling").

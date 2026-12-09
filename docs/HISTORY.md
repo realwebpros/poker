@@ -153,3 +153,10 @@ sales for each night and a typical same weekday before poker, and sees the diffe
 - /admin "Messages" card: open/done tabs, new/open/done, reply by email, private notes. Test: `node test/contact.mjs` (local).
 - Logo options as a picture of the app: `tools/logo-options.mjs` -> `brand/app-logo-{a,b,c,d}.svg` and the compare page
   abesden.com/logo-options/ (noindex), each beside the seal in the header, on an iPhone home screen, a tab and the felt.
+
+## 2026-12-09: new logo, "Your hand" (option C)
+Two aces and a friend's face (gold ring) on green felt, a picture of the app. Made in `tools/logo-options.mjs`
+(`handLogo()`), which writes `public/logo.svg` (site + app), `public/icons/icon.svg`, `brand/icon-square.svg` (iPhone,
+square: iOS rounds it) and `brand/icon-maskable.svg` (art at 78% for Android). `brand/render.mjs` makes the PNG icons
+and og.png; `tools/share-site.mjs` makes og-site.png. Share images bumped to ?v=2. The old seal stays in
+`public/logo-seal.svg` and on /logo-options/ for comparison only.

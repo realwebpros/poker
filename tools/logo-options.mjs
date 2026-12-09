@@ -25,6 +25,15 @@ function face(cx, cy, r, ring = GOLD, bg = '#f4d58d', skin = '#e9b48a', shirt = 
     <path d="M${cx - r * 0.42} ${cy - r * 0.2} a${r * 0.42} ${r * 0.4} 0 0 1 ${r * 0.84} 0 q${-r * 0.42} ${-r * 0.16} ${-r * 0.84} 0z" fill="#3b2a1e"/></g>
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${ring}" stroke-width="${r * 0.16}"/></g>`;
 }
+// C, the logo Scott picked 12-09. rx = corner (0 for icons the phone rounds itself); scale < 1 shrinks the picture
+// into the middle (Android "maskable" icons crop to a circle, so the art must sit inside the centre 80%).
+function handLogo({ rx = 22, scale = 1, size = 512 } = {}) {
+  const art = `${card(38, 60, 34, -12, 'A', '♠')}${card(60, 58, 34, 10, 'A', '♥')}${face(74, 24, 15)}`;
+  const t = (1 - scale) * 50;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}">
+    <defs><radialGradient id="abg" cx=".7" cy=".2" r="1"><stop offset="0" stop-color="${FELT2}"/><stop offset="1" stop-color="#134d35"/></radialGradient></defs>
+    <rect width="100" height="100" rx="${rx}" fill="url(#abg)"/><g transform="translate(${t} ${t}) scale(${scale})">${art}</g></svg>`;
+}
 const svg = (inner, bg) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="${bg}"/>${inner}</svg>`;
 
 const OPTIONS = {
@@ -44,11 +53,7 @@ const OPTIONS = {
     ${face(50, 13, 9)}${face(15, 36, 6.5, IVORY, '#cfe3d8', '#c98d66', '#2f5d9b')}${face(85, 36, 6.5, IVORY, '#cfe3d8', '#f0c9a4', '#4a7a3a')}
     ${face(15, 66, 6.5, IVORY, '#cfe3d8', '#8d5a3b', '#7a4a9a')}${face(85, 66, 6.5, IVORY, '#cfe3d8', '#e9b48a', '#c2742f')}${face(50, 88, 7, IVORY, '#cfe3d8', '#f0c9a4', INK)}`, IVORY) },
   // C: your hand and a friend's face: the two things you look at most.
-  c: { name: 'Your hand', why: 'Two aces and a friend’s face on the felt: the two things you look at most, big enough to read on a home screen.', svg: svg(`
-    <rect width="100" height="100" rx="22" fill="url(#g)"/>
-    <defs><radialGradient id="g" cx=".7" cy=".2" r="1"><stop offset="0" stop-color="${FELT2}"/><stop offset="1" stop-color="#134d35"/></radialGradient></defs>
-    ${card(38, 60, 34, -12, 'A', '♠')}${card(60, 58, 34, 10, 'A', '♥')}
-    ${face(74, 24, 15)}`, FELT) },
+  c: { name: 'Your hand', why: 'Two aces and a friend’s face on the felt: the two things you look at most, big enough to read on a home screen.', svg: handLogo() },
   // D: the phone again, sideways, with the whole table: how people play in landscape.
   d: { name: 'Game night', why: 'A phone held sideways with the whole table and faces round it, on Abe red. Reads as “poker on your phone” at any size.', svg: svg(`
     <rect x="6" y="22" width="88" height="56" rx="10" fill="${INK}"/>
@@ -109,3 +114,11 @@ ${ALL.map(([k, o]) => `<div class="opt ${k === 'now' ? 'now' : ''}"><div class="
 </div></body></html>`;
 writeFileSync(ROOT + 'public/logo-options/index.html', page);
 console.log('logo options: a, b, c, d -> public/logo-options/');
+
+// The live logo files, all from C: the site and app (rounded), the iPhone icon (square: iOS rounds it), Android maskable.
+writeFileSync(ROOT + 'public/logo.svg', handLogo());
+writeFileSync(ROOT + 'public/icons/icon.svg', handLogo());
+writeFileSync(ROOT + 'brand/icon-square.svg', handLogo({ rx: 0 }));
+writeFileSync(ROOT + 'brand/icon-maskable.svg', handLogo({ rx: 0, scale: 0.78 }));
+console.log('live logo: public/logo.svg, public/icons/icon.svg, brand/icon-square.svg, brand/icon-maskable.svg (run brand/render.mjs for the PNGs)');
+

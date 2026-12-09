@@ -2,7 +2,7 @@
 
 Texas Hold'em PWA for friends: play chips only, cash games, sit-and-go and multi-table ("Big") tournaments, provably fair shuffle.
 This repo is PUBLIC (github.com/realwebpros/poker): no secrets, no personal names or emails in files or commits.
-Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` makes icons + og.png). LIVE at https://abesden.com (www 301s via a zone redirect rule; Worker assets are served before the Worker runs, so redirects must be zone rules) and still https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Single Redirect rule; squaredeal.sales9745.workers.dev still works, keep `workers_dev: true` or wrangler turns it off when routes exist).
+Renamed Abe’s Den 12-03. Logo since 12-09: "Your hand" (two aces + a face on felt) from `tools/logo-options.mjs`; `brand/render.mjs` makes icons + og.png. LIVE at https://abesden.com (www 301s via a zone redirect rule; Worker assets are served before the Worker runs, so redirects must be zone rules) and still https://wpn.us (Cloudflare Worker `squaredeal`; www 301s via a zone Single Redirect rule; squaredeal.sales9745.workers.dev still works, keep `workers_dev: true` or wrangler turns it off when routes exist).
 
 ## Layout
 - `public/js/shuffle.js` THE shuffle + verifier. Runs on the server AND in the browser. Changing it breaks

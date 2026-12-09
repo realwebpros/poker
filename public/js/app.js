@@ -251,7 +251,7 @@ async function shareLink(code, name, kind = 't') {
 function renderGate() {
   document.title = 'Abe’s Den';
   app.innerHTML = `<div class="home gate">
-    <div class="hhero"><div class="hhero-top"><a class="hlogo" href="/"><img src="/logo-seal.svg" alt="">Abe’s Den</a><a class="hlink" href="/">What is it?</a></div>
+    <div class="hhero"><div class="hhero-top"><a class="hlogo" href="/"><img src="/logo.svg" alt="">Abe’s Den</a><a class="hlink" href="/">What is it?</a></div>
       <h1>Poker night,<br><em>anywhere.</em></h1><p>Hold’em with friends on your phones. Play chips only, every shuffle checked.</p><div class="hfan" aria-hidden="true"><span class="hk f1"><i>A</i><b>♠&#xFE0E;</b></span><span class="hk red f2"><i>K</i><b>♥&#xFE0E;</b></span><span class="hk red f3"><i>A</i><b>♦&#xFE0E;</b></span></div></div>
     <div class="card-panel">
       <h2>Sign in or join</h2>
@@ -303,7 +303,7 @@ function renderHome() {
   app.innerHTML = `
   <div class="home">
     <div class="hhero">
-      <div class="hhero-top"><a class="hlogo" href="/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
+      <div class="hhero-top"><a class="hlogo" href="/"><img src="/logo.svg" alt="">Abe’s Den</a>
         <span class="hacct" id="acct"><button class="linkbtn" id="myacct" title="${esc(member()?.email || '')}">${icon('user')} Your account</button>${member()?.admin ? '<a class="linkbtn" href="/admin">Admin</a>' : ''}</span></div>
       <h1>Pull up<br>a chair${getName() ? `, <em>${esc(getName())}</em>` : ''}.</h1>
       <label class="hname">Your name at the table <input id="name" maxlength="20" placeholder="e.g. Scott" value="${esc(getName())}" autocomplete="nickname"></label>

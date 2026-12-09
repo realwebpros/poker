@@ -18,7 +18,7 @@ await shot(svg(pub + 'icons/icon.svg', 512), 512, 512, pub + 'icons/icon-512.png
 await shot(svg(dir + 'icon-square.svg', 180), 180, 180, pub + 'icons/apple-touch-icon.png');
 await shot(svg(dir + 'icon-maskable.svg', 512), 512, 512, pub + 'icons/icon-maskable-512.png');
 await shot(`<div style="width:1200px;height:630px;background:#fbf7ee;display:flex;align-items:center;gap:64px;padding:0 90px;box-sizing:border-box;font-family:'Inter Tight',sans-serif">
-  ${svg(pub + 'logo-seal.svg', 430)}
+  ${svg(pub + 'logo.svg', 430)}
   <div><div style="font-weight:900;font-size:92px;letter-spacing:-.03em;color:#1b1f1c;line-height:1">Abe&#8217;s Den</div>
   <div style="font-family:Inter,sans-serif;font-weight:500;font-size:34px;color:#5e1720;margin-top:22px;line-height:1.3">Card nights with friends.<br>Play chips only, honest deals.</div></div></div>`, 1200, 630, pub + 'og.png');
 await b.close();

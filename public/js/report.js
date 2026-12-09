@@ -101,7 +101,7 @@ export async function openReport(slug, helpers) {
   }
 
   function head(d) {
-    return `${d.sample ? `<div class="rp-sample"><b>Sample report</b> with made-up numbers for a made-up bar. Type in the sales boxes to see how it works. <a href="/bars/#pilot">Get this for your bar →</a></div>` : ''}<div class="rp-head"><img src="/logo-seal.svg" alt=""><div><small>Poker night report</small><h1>${H.esc(d.name || slug)}</h1></div>
+    return `${d.sample ? `<div class="rp-sample"><b>Sample report</b> with made-up numbers for a made-up bar. Type in the sales boxes to see how it works. <a href="/bars/#pilot">Get this for your bar →</a></div>` : ''}<div class="rp-head"><img src="/logo.svg" alt=""><div><small>Poker night report</small><h1>${H.esc(d.name || slug)}</h1></div>
       ${d.sample ? '' : `<a class="btn small" href="/tv/${slug}" target="_blank">The TV page</a>`}</div>`;
   }
   load();

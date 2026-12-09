@@ -120,13 +120,13 @@ function page({ path, title, desc, body, script = '', head = '' }) {
 <meta name="description" content="${desc}">
 ${PREVIEW ? '<meta name="robots" content="noindex">' : ''}
 <meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">
-<meta property="og:image" content="https://abesden.com/og-site.png?v=1"><link rel="canonical" href="https://abesden.com${path}"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="https://abesden.com/og-site.png?v=2"><link rel="canonical" href="https://abesden.com${path}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
 <link rel="stylesheet" href="/site.css?v=${Date.now().toString(36)}">
 ${head}</head><body>
-<header class="nav"><a class="logo" href="/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
+<header class="nav"><a class="logo" href="/"><img src="/logo.svg" alt="">Abe’s Den</a>
   <nav>${NAV.map(([h, l]) => `<a href="${h}" class="${h === path ? 'on' : ''}">${l}</a>`).join('')}</nav>
   <a class="btn play" href="/play">Play free</a></header>
 <main>${body}</main>
@@ -401,7 +401,7 @@ const docs = DOCS.map(([file, path, desc]) => {
 const share = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
 <link rel="stylesheet" href="/site.css"></head><body class="sharecard">
-<div class="sc"><div><div class="logo"><img src="/logo-seal.svg" alt="">Abe’s Den</div><h1>Poker night,<br><span class="accent">anywhere.</span></h1><p>Hold’em with friends, teams and bars. Free, play chips only.</p></div>
+<div class="sc"><div><div class="logo"><img src="/logo.svg" alt="">Abe’s Den</div><h1>Poker night,<br><span class="accent">anywhere.</span></h1><p>Hold’em with friends, teams and bars. Free, play chips only.</p></div>
 <div class="sc-art">${phoneTable()}</div></div></body></html>`;
 mkdirSync(PUB + 'share', { recursive: true });
 writeFileSync(PUB + 'share/index.html', share);

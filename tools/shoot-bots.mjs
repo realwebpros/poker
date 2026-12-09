@@ -11,7 +11,7 @@ const logs = [];
 page.on('pageerror', (e) => logs.push('PAGEERROR ' + e.message));
 page.on('dialog', (d) => d.accept());
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.goto(BASE + '/', { waitUntil: 'load' });
+await page.goto(BASE + '/play', { waitUntil: 'load' });
 await page.evaluate(() => localStorage.setItem('sd.name', JSON.stringify('Scott')));
 await page.reload({ waitUntil: 'load' });
 await page.screenshot({ path: OUT + 'b1-home.png' });
@@ -28,7 +28,7 @@ for (let k = 0; k < 60; k++) {
 const handNo = await page.evaluate(() => document.title);
 console.log('practice ok, title', handNo);
 // big tournament with bots
-await page.goto(BASE + '/', { waitUntil: 'load' });
+await page.goto(BASE + '/play', { waitUntil: 'load' });
 await page.click('#new');
 await sleep(300);
 await page.click('[data-mode="mtt"]');

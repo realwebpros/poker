@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the shuffle is kept honest · Abe’s Den</title>
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="verify prose">
+  <div class="brand"><a href="/" style="text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</a></div>
+  <h1 style="letter-spacing:-.02em">How the shuffle is kept honest</h1>
+  <p>Online poker asks you to trust that the site shuffled fairly and did not peek. Abe’s Den is built so you do not have to take our word for it. Your phone checks every hand by itself.</p>
+
+  <h2>1. The deck is locked before anyone knows anything</h2>
+  <p>Before each hand, the server picks a long secret number and shows the table only its <b>fingerprint</b> (a SHA-256 hash). A fingerprint is like a sealed envelope: it fixes the secret, but you cannot work the secret out from it. Tap the shield at the top of the table to see it.</p>
+
+  <h2>2. Every player adds their own randomness</h2>
+  <p>Each seated player's phone makes its own random number and sends it in. All of them are mixed into the shuffle, so the server cannot choose a deck it likes. After the hand your phone checks that its own number was really used.</p>
+
+  <h2>3. A public random number nobody controls</h2>
+  <p>We also mix in a number from <a href="https://drand.love" target="_blank" rel="noopener">drand</a>, a public "randomness beacon" run by independent organizations (Cloudflare, universities and others, called the League of Entropy). It publishes a new signed random number every 3 seconds, and nobody, including us, can know it in advance. Each hand uses a drand round that had not happened yet when the fingerprint was shown.</p>
+
+  <h2>4. The shuffle itself</h2>
+  <p>All of that is mixed with HMAC-SHA256 into a key that drives a <b>Fisher-Yates shuffle</b>, the textbook way to put 52 cards in a truly random order. It uses rejection sampling, which avoids a small, well-known bias that cheap shuffles have. We tested it: over thousands of shuffles every card lands in every position equally often.</p>
+
+  <h2>5. Then the secret is revealed and anyone can check</h2>
+  <p>When the hand ends (or the game ends, if the host chose to keep folded cards private), the server reveals its secret. Your phone then re-does the whole shuffle with the <a href="/js/shuffle.js">same open code</a> and checks:</p>
+  <ul>
+    <li>the secret matches the fingerprint shown before the deal,</li>
+    <li>the drand number is genuine (we ask drand's own servers) and was in the future at the lock,</li>
+    <li>your own random number was included,</li>
+    <li>every card dealt came from exactly the right place in that deck.</li>
+  </ul>
+  <p>If any check fails, the shield at the top turns red. Anyone can also check any hand on the <a href="/verify">check page</a>.</p>
+
+  <h2>6. Nobody sees cards they should not</h2>
+  <p>Your phone only ever receives your own two cards. Other players' cards are sent only when they are shown at the end of a hand. A modified app cannot see what the server never sends.</p>
+
+  <h2>What this does not prove</h2>
+  <p>While a hand is being played, the server knows the cards, the way a dealer does. The proofs show the deck was fair and never changed, but they cannot show that nobody peeked during the hand. The full answer to that is "mental poker", where the players' phones shuffle and lock the cards together so no one, not even the server, can see them. It is on our list for private tables.</p>
+  <p>The shuffle code is open source: <a href="https://github.com/realwebpros/poker" target="_blank" rel="noopener">github.com/realwebpros/poker</a>.</p>
+  <p class="muted small">Play chips only. No real money, no buying chips, no prizes. <a href="/terms">Terms</a></p>
+</div>
+</body>
+</html>

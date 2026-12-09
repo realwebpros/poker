@@ -251,8 +251,8 @@ async function shareLink(code, name, kind = 't') {
 function renderGate() {
   document.title = 'Abe’s Den';
   app.innerHTML = `<div class="home gate">
-    <div class="brand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>
-    <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked. <a href="/welcome/">What is Abe’s Den?</a></p>
+    <div class="hhero"><div class="hhero-top"><a class="hlogo" href="/"><img src="/logo-seal.svg" alt="">Abe’s Den</a><a class="hlink" href="/">What is it?</a></div>
+      <h1>Poker night,<br><em>anywhere.</em></h1><p>Hold’em with friends on your phones. Play chips only, every shuffle checked.</p><div class="hfan" aria-hidden="true"><span class="hk f1"><i>A</i><b>♠&#xFE0E;</b></span><span class="hk red f2"><i>K</i><b>♥&#xFE0E;</b></span><span class="hk red f3"><i>A</i><b>♦&#xFE0E;</b></span></div></div>
     <div class="card-panel">
       <h2>Sign in or join</h2>
       <p class="muted" style="margin-top:0">It's free, and there's no password: type your email and we send you a 6-digit code. ${/^\/[tm]\//.test(location.pathname) ? 'Then you go straight to the game you were invited to.' : ''}</p>
@@ -280,8 +280,8 @@ function route() {
   // A bar's poker-night report: opened from the private link we send the bar, no sign-in.
   const rp = location.pathname.match(/^\/report\/([a-z0-9-]{3,40})\/?$/i);
   if (rp) return import('./report.js').then((m) => m.openReport(rp[1].toLowerCase(), H));
-  // Not signed in: the bare address shows the marketing home (abesden.com/welcome/); its Play buttons come back as /?play=1.
-  if (!member()) { if (location.pathname === '/' && !new URLSearchParams(location.search).has('play')) return location.replace('/welcome/'); return renderGate(); }
+  // The game lives at /play (and /t/…, /m/…); abesden.com/ is the marketing home (tools/site.mjs).
+  if (!member()) return renderGate();
   if (!member().complete) return renderProfileGate();
   const m = location.pathname.match(/^\/([tm])\/([A-Za-z0-9]{6})\/?$/);
   if (m && m[1] === 't') TABLE.open(m[2].toUpperCase());
@@ -302,27 +302,21 @@ function renderHome() {
   const recent = store.get('recent', []);
   app.innerHTML = `
   <div class="home">
-    <div class="brand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>
-    <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
-    <div class="acct" id="acct">${icon('user')}<span>Signed in as <b>${esc(member()?.email || '')}</b></span><button class="linkbtn" id="myacct">Your account</button>${member()?.admin ? ' <a class="linkbtn" href="/admin">Admin</a>' : ''}</div>
+    <div class="hhero">
+      <div class="hhero-top"><a class="hlogo" href="/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
+        <span class="hacct" id="acct"><button class="linkbtn" id="myacct" title="${esc(member()?.email || '')}">${icon('user')} Your account</button>${member()?.admin ? '<a class="linkbtn" href="/admin">Admin</a>' : ''}</span></div>
+      <h1>Pull up<br>a chair${getName() ? `, <em>${esc(getName())}</em>` : ''}.</h1>
+      <label class="hname">Your name at the table <input id="name" maxlength="20" placeholder="e.g. Scott" value="${esc(getName())}" autocomplete="nickname"></label>
+      <div class="hfan" aria-hidden="true"><span class="hk f1"><i>A</i><b>♠&#xFE0E;</b></span><span class="hk red f2"><i>K</i><b>♥&#xFE0E;</b></span><span class="hk red f3"><i>A</i><b>♦&#xFE0E;</b></span></div>
+    </div>
+
+    <div class="htiles">
+      ${member()?.organizer || member()?.admin ? `<button class="htile red" id="new"><span class="hnum">${icon('plus')}</span><b>New table</b><small>Cash game or tournament. Text the code to your crew.</small></button>` : ''}
+      <form class="htile gold" id="joinform"><span class="hnum">${icon('users')}</span><b>Join with a code</b>
+        <span class="hjoin"><input class="code-input" id="code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn primary" type="submit">Join</button></span></form>
+      <button class="htile green" id="practice"><span class="hnum">${icon('bot')}</span><b>Practice against bots</b><small>A private table, three house bots, right now.</small></button>
+    </div>
     <div id="sponsored"></div>
-
-    <div class="card-panel">
-      <label class="field"><span>Your name at the table</span>
-        <input class="input" id="name" maxlength="20" placeholder="e.g. Scott" value="${esc(getName())}" autocomplete="nickname"></label>
-      ${member()?.organizer || member()?.admin ? `<div class="row">
-        <button class="btn primary" id="new" style="flex:1">${icon('plus')} New table</button>
-      </div>` : ''}
-      <button class="btn ghost" id="practice" style="width:100%;margin-top:8px">${icon('bot')} Practice against bots</button>
-    </div>
-
-    <div class="card-panel">
-      <h2>Join a table</h2>
-      <form class="row" id="joinform">
-        <input class="input code-input" id="code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button class="btn" type="submit">Join</button>
-      </form>
-    </div>
 
     <div class="card-panel">
       <h2>Your tables</h2>
@@ -351,14 +345,14 @@ function renderHome() {
   const nb = app.querySelector('#new'); if (nb) nb.onclick = () => { setName(nameEl.value); newTableSheet(); };
   app.querySelector('#practice').onclick = async (e) => {
     setName(nameEl.value);
-    e.target.disabled = true;
+    e.currentTarget.disabled = true; const btn = e.currentTarget;
     const settings = { mode: 'cash', name: 'Practice', bb: 20, sb: 10, startStack: 2000, maxSeats: 6, turnSeconds: 60, proofs: 'hand', public: false };
     try {
       const { code } = await api('/api/tables', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token, settings, practice: true }) });
       remember(code, 'Practice');
       UI.practice = code; // on arrival: sit me down and fill three seats with bots
       go(`/t/${code}`);
-    } catch (err) { toast(err.message); e.target.disabled = false; }
+    } catch (err) { toast(err.message); btn.disabled = false; }
   };
   app.querySelector('#joinform').onsubmit = (e) => {
     e.preventDefault();
@@ -375,7 +369,7 @@ function renderHome() {
     const tables = all.filter((t) => !t.sponsor);
     const sp = app.querySelector('#sponsored');
     if (sp && sponsored.length) {
-      sp.innerHTML = `<div class="card-panel sponsored"><h2 class="row">${icon('trophy')} Sponsored tournaments</h2>${sponsored.map((t) => `
+      sp.innerHTML = `<div class="card-panel sponsored"><h2 class="row">${icon('trophy')} Play for a real prize <span class="pill green">free to enter</span></h2>${sponsored.map((t) => `
         <a class="list-item" href="/m/${t.id}" data-link><span class="row" style="gap:10px;min-width:0">${t.sponsor.hasLogo ? `<img class="splogo-sm" src="/api/m/${t.id}/logo" alt="">` : ''}<span style="min-width:0"><b>${esc(t.name)}</b><br>
         <span class="small muted">${t.sponsor.charity ? 'For charity · ' : ''}1st: ${esc(t.sponsor.prizes[0] || 'a prize')}${t.sponsor.startAt ? ` · starts ${whenText(t.sponsor.startAt)}` : ''}</span></span></span>
         <span class="pill green">Free · ${t.players} in</span></a>`).join('')}</div>`;
@@ -479,13 +473,13 @@ const TABLE = {
       <button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
       <div class="title"><b>Loading…</b><span>${code}</span></div></div>
       <div class="stage"><div class="felt"></div></div></div>`;
-    app.querySelector('#home').onclick = () => go('/');
+    app.querySelector('#home').onclick = () => go('/play');
     let info;
     try { info = await api(`/api/t/${code}/info`); } catch (e) {
       if (await api(`/api/m/${code}/info`).then(() => true, () => false)) return go(`/m/${code}`, true);
       forget(code);
       app.innerHTML = `<div class="home"><div class="card-panel"><h2>No table with the code ${esc(code)}</h2><p class="muted">Check the code with whoever made it. Tables that sit unused for 45 days are cleared away.</p><button class="btn" id="h">Back home</button></div></div>`;
-      app.querySelector('#h').onclick = () => go('/');
+      app.querySelector('#h').onclick = () => go('/play');
       return;
     }
     remember(code, info.name);
@@ -519,7 +513,7 @@ const TABLE = {
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'state') this.onState(m);
-      else if (m.t === 'closed') { this.closing = true; forget(this.code); toast(m.text); go('/'); }
+      else if (m.t === 'closed') { this.closing = true; forget(this.code); toast(m.text); go('/play'); }
       else if (m.t === 'error') { toast(m.text); if (/^Sign in to/.test(m.text)) refreshMember().then((x) => { if (!x) route(); }); }
     };
     ws.onclose = () => {
@@ -738,7 +732,7 @@ const TABLE = {
         <div class="actions" id="actions"></div>
       </div>`;
       game = app.querySelector('.game');
-      game.querySelector('#home').onclick = () => go('/');
+      game.querySelector('#home').onclick = () => go('/play');
       game.querySelector('#fair').onclick = () => this.fairSheet();
       game.querySelector('#chat').onclick = () => this.chatSheet();
       game.querySelector('#cam').onclick = () => { CAMS.setSound(CAMS.soundOn); this.camSheet(); };
@@ -1442,7 +1436,7 @@ const TOURNEY = {
     try { info = await api(`/api/m/${code}/info`); } catch {
       forget(code);
       app.innerHTML = `<div class="home"><div class="card-panel"><h2>No tournament with the code ${esc(code)}</h2><p class="muted">Check the code with whoever made it.</p><button class="btn" id="h">Back home</button></div></div>`;
-      app.querySelector('#h').onclick = () => go('/');
+      app.querySelector('#h').onclick = () => go('/play');
       return;
     }
     if (this.code !== code) return;
@@ -1470,7 +1464,7 @@ const TOURNEY = {
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'state') this.onState(m);
-      else if (m.t === 'closed') { this.closing = true; forget(this.code); toast(m.text); go('/'); }
+      else if (m.t === 'closed') { this.closing = true; forget(this.code); toast(m.text); go('/play'); }
       else if (m.t === 'error') { toast(m.text); if (/^Sign in to/.test(m.text)) refreshMember().then((x) => { if (!x) route(); }); }
     };
     ws.onclose = () => {
@@ -1606,7 +1600,7 @@ const TOURNEY = {
       <div class="card-panel"><h2>How it runs</h2>${info}<div class="small muted" style="margin:12px 0 6px">Blind levels</div><div class="ladder">${ladder}</div>
         <p class="small muted" style="margin-bottom:0">As players go out, people are moved between hands so tables stay even, and a table closes once everyone fits at fewer. Every table uses the same <a href="/fair">checkable shuffle</a>.</p></div>
     </div>`;
-    app.querySelector('#home').onclick = () => go('/');
+    app.querySelector('#home').onclick = () => go('/play');
     app.querySelector('#share').onclick = () => shareLink(T.id, set.name, 'm');
     app.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
     app.querySelectorAll('[data-do]').forEach((b) => (b.onclick = () => {

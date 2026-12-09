@@ -207,3 +207,13 @@ body.sharecard { margin: 0; width: 1200px; height: 630px; overflow: hidden; back
 .sc .logo { font-size: 30px; margin-bottom: 34px; } .sc .logo img { width: 56px; height: 56px; }
 .sc h1 { font-size: 104px; } .sc p { font-size: 28px; color: var(--ink-2); margin: 26px 0 0; }
 .sc-art { height: 630px; position: relative; } .sc-art .phone { position: absolute; top: 60px; left: 40px; transform: rotate(4deg); }
+
+/* the sample night report, on the bars page */
+.report-show { display: grid; grid-template-columns: .9fr 1.1fr; gap: clamp(28px, 4vw, 60px); align-items: center; }
+.report-show .rs-copy p { color: var(--ink-2); font-size: 19px; margin: 18px 0; }
+.report-show .fine { font-size: 14px !important; }
+.rs-frame { border-radius: 18px; overflow: hidden; background: #fff; box-shadow: 0 30px 60px rgba(40,25,5,.18), 0 0 0 1px var(--line); transform: rotate(1.2deg); }
+.rs-bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; background: var(--paper-2); font-size: 13px; color: var(--ink-2); }
+.rs-bar i { width: 11px; height: 11px; border-radius: 50%; background: #d9cdb3; } .rs-bar span { margin-left: 10px; background: #fff; border-radius: 8px; padding: 3px 12px; flex: 1; }
+.rs-frame iframe { display: block; width: 100%; height: 560px; border: 0; pointer-events: none; }
+@media (max-width: 900px) { .report-show { grid-template-columns: 1fr; } .rs-frame { transform: none; } .rs-frame iframe { height: 480px; } }

@@ -2,7 +2,7 @@
 // server after test/sponsored.mjs has played a night at joes-pub: private link, wrong key refused, sales saved.
 //   node test/report.mjs                      (math only)
 //   node test/sponsored.mjs && node test/report.mjs http://127.0.0.1:8799
-import { venueReport } from '../src/report.js';
+import { venueReport } from '../public/js/venuereport.js';
 const fails = [];
 const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) fails.push(what); };
 const night = (code, day, keys, extra = {}) => ({ code, name: 'Tuesday', status: 'finished', startedAt: Date.UTC(2026, 11, day, 2), endedAt: Date.UTC(2026, 11, day, 4),

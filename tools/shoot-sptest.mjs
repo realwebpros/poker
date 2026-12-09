@@ -25,7 +25,7 @@ const code = await page.evaluate(async (KEY) => {
     sponsor: { name: "Joe's Pub", url: 'https://example.com', prizes: ['$100 bar tab'], value: 100, adText: 'Half-price wings until 9pm, every Thursday', offer: 'Show this screen at Joe\'s Pub for a free appetizer, until Dec 31', optIn: true, test: true } }) });
   return (await r.json()).code;
 }, KEY);
-await page.goto(BASE + '/', { waitUntil: 'load' }); await sleep(500);
+await page.goto(BASE + '/play', { waitUntil: 'load' }); await sleep(500);
 await uiSignIn(page, `success+sptest${Date.now()}@simulator.amazonses.com`, sleep);
 const lobby = await (await fetch(BASE + '/api/lobby')).json();
 await page.goto(BASE + '/m/' + code, { waitUntil: 'load' }); await sleep(1500);

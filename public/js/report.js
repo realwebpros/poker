@@ -18,7 +18,14 @@ export async function openReport(slug, helpers) {
   document.title = 'Poker night report · Abe’s Den';
   app.innerHTML = '<div class="rp"><p class="muted">Loading the report…</p></div>';
 
+  // abesden.com/report/sample: the same page with made-up nights, to show a bar what it gets. Numbers typed here stay here.
+  const sample = slug === 'sample';
+  const S = sample ? sampleData() : null;
   async function load() {
+    if (sample) {
+      const { venueReport } = await import('./venuereport.js');
+      return draw({ slug, name: 'The Copper Tap', sample: true, ...venueReport(S.nights, S.sales) });
+    }
     const r = await fetch(`/api/venue/${slug}/report${location.search.includes('test') ? '?test=1' : ''}`, { headers });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { app.innerHTML = `<div class="rp"><h1>Poker night report</h1><p>${H.esc(d.error || 'Could not load the report.')}</p></div>`; return; }
@@ -26,6 +33,12 @@ export async function openReport(slug, helpers) {
   }
 
   async function save(body) {
+    if (sample) {
+      const m = (v) => (v === '' || v == null ? null : Math.max(0, Math.round(Number(v) || 0)));
+      if ('baseline' in body) S.sales.baseline = m(body.baseline);
+      if (body.code) { const v = m(body.sales); if (v == null) delete S.sales.nights[body.code]; else S.sales.nights[body.code] = v; }
+      return load();
+    }
     const r = await fetch(`/api/venue/${slug}/sales`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) { alert('Could not save that number.'); return; }
     load();
@@ -88,8 +101,31 @@ export async function openReport(slug, helpers) {
   }
 
   function head(d) {
-    return `<div class="rp-head"><img src="/logo-seal.svg" alt=""><div><small>Poker night report</small><h1>${H.esc(d.name || slug)}</h1></div>
-      <a class="btn small" href="/tv/${slug}" target="_blank">The TV page</a></div>`;
+    return `${d.sample ? `<div class="rp-sample"><b>Sample report</b> with made-up numbers for a made-up bar. Type in the sales boxes to see how it works. <a href="/bars/#pilot">Get this for your bar →</a></div>` : ''}<div class="rp-head"><img src="/logo-seal.svg" alt=""><div><small>Poker night report</small><h1>${H.esc(d.name || slug)}</h1></div>
+      ${d.sample ? '' : `<a class="btn small" href="/tv/${slug}" target="_blank">The TV page</a>`}</div>`;
   }
   load();
 }
+
+// Eight Tuesday nights at a made-up bar: it starts small, word gets around, regulars come back.
+function sampleData() {
+  const counts = [9, 12, 13, 16, 18, 17, 21, 24];
+  const names = ['Dana', 'Marcus', 'Priya', 'Tom', 'Rosa', 'Jake', 'Lena', 'Sam', 'Ivy', 'Carlos', 'Beth', 'Owen'];
+  const tue = new Date(); tue.setHours(19, 0, 0, 0);
+  tue.setDate(tue.getDate() - ((tue.getDay() + 7 - 2) % 7 || 7)); // the last Tuesday before today
+  const seen = []; let next = 0;
+  const nights = [], sales = { baseline: 1400, nights: {} };
+  counts.forEach((n, i) => {
+    const back = Math.min(seen.length, Math.round(n * Math.min(0.7, 0.3 + 0.07 * i)));
+    const keys = [...seen.slice(0, back)];
+    while (keys.length < n) { const k = 's' + next++; keys.push(k); seen.push(k); }
+    const start = new Date(tue); start.setDate(tue.getDate() - 7 * (counts.length - 1 - i));
+    const code = 'SAMP0' + i;
+    nights.push({ code, name: 'Tuesday Hold’em', status: 'finished', sponsor: 'Hometown Brewing', startedAt: +start, endedAt: +start + (110 + i * 4) * 60000,
+      players: keys.map((k, j) => ({ k, minutes: 55 + ((j * 37 + i * 11) % 75) })), optIns: 2 + i, messageViews: n * 9 + i * 3, minutes: 0,
+      top: [1, 2, 3].map((place) => ({ place, name: names[(i * 5 + place * 3) % names.length] })) });
+    sales.nights[code] = 1400 + n * 36 + ((i * 97) % 140) - 70;
+  });
+  return { nights, sales };
+}
+

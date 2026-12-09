@@ -13,7 +13,7 @@ const logs = [];
 page.on('console', (m) => { if (m.type() === 'error') logs.push(m.text()); });
 page.on('pageerror', (e) => logs.push('PAGEERROR ' + e.message));
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.goto(BASE + '/', { waitUntil: 'networkidle0' });
+await page.goto(BASE + '/play', { waitUntil: 'networkidle0' });
 await page.evaluate(() => localStorage.setItem('sd.name', JSON.stringify('Scott')));
 await page.reload({ waitUntil: 'networkidle0' });
 await page.screenshot({ path: OUT + '1-home.png' });

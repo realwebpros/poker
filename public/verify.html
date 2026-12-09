@@ -1,16 +1,22 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Check a shuffle · Abe’s Den</title>
+<meta name="description" content="Check any Abe’s Den hand yourself: the shuffle is re-done in your browser, card by card.">
+
+<meta property="og:title" content="Check a shuffle · Abe’s Den"><meta property="og:description" content="Check any Abe’s Den hand yourself: the shuffle is re-done in your browser, card by card.">
+<meta property="og:image" content="https://abesden.com/og-site.png?v=1"><link rel="canonical" href="https://abesden.com/verify"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
-<link rel="stylesheet" href="/style.css">
-</head>
-<body>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="/site.css?v=mxgqtnql">
+<link rel="stylesheet" href="/doc.css"></head><body>
+<header class="nav"><a class="logo" href="/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
+  <nav><a href="/" class="">Home</a><a href="/friends/" class="">Game night</a><a href="/teams/" class="">For teams</a><a href="/bars/" class="">For bars</a><a href="/sponsors/" class="">Sponsors</a><a href="/fair" class="">Fair shuffle</a></nav>
+  <a class="btn play" href="/play">Play free</a></header>
+<main><section class="doc">
 <div class="verify" id="v">
-  <div class="brand"><img class="mark" src="/icons/icon.svg" alt="">Check a shuffle</div>
+  <h1>Check a shuffle</h1>
   <p class="tag">This page re-does the shuffle in your own browser, with the same open code the table uses
     (<a href="/js/shuffle.js" target="_blank">shuffle.js</a>, also <a href="https://github.com/realwebpros/poker" target="_blank" rel="noopener">on GitHub</a>), and compares the result card by card. <a href="/fair">How it works</a></p>
   <form class="card-panel row wrap" id="f">
@@ -91,5 +97,8 @@ async function run() {
 }
 run();
 </script>
-</body>
-</html>
+</section></main>
+<footer class="foot"><div><b>Abe’s Den</b> · Texas Hold’em with play chips only. No money, ever: no buy-ins, no chip sales, no cash prizes from players.</div>
+  <div><a href="/terms">Terms</a> · <a href="/fair">Fair shuffle</a> · <a href="/verify">Check a hand</a> · A <a href="https://webpros.net">Web Pros</a> product</div></footer>
+
+</body></html>

@@ -126,3 +126,18 @@ sales for each night and a typical same weekday before poker, and sees the diffe
   `v.all` (up to 200 nights; the TV list stays 20). Math in `src/report.js` (`venueReport`, plain Node).
 - /admin: "Bar report" (admins see it signed in) and "Bar report link" (a new private link; the old one stops working).
 - Tests: `node test/report.mjs` (math), `node test/sponsored.mjs && node test/report.mjs http://127.0.0.1:8799`.
+
+## 2026-12-09: the marketing home is abesden.com/, the game is /play, every page in one look
+- `/` = the marketing home (`public/index.html`, built by `tools/site.mjs`); `/welcome/` now redirects to it.
+- The game shell moved `public/index.html` -> `public/play.html`. `wrangler.jsonc` `not_found_handling: "none"` and the
+  worker's last line serves `/play` for any address that is not a file (/t/CODE, /m/CODE, /tv/…, /report/…).
+  Manifest `start_url` `/play`, service worker `sd-v3` caches `/play`. Apps installed earlier open `/`: the home page sends
+  standalone visits (and old `/?play=1` links) to `/play`. Signed-in visitors see "Open the game" in the header.
+- `/fair`, `/verify`, `/terms`, `/rules` now wear the site header and footer: sources in `site/pages/*.html`, site.mjs drops
+  their old brand line (it throws if the line is gone) and wraps them; styles in `public/doc.css` (all under `.doc`).
+- Sample bar report: `/report/sample` (made-up "The Copper Tap", 8 Tuesdays, sales boxes work locally) shown in a
+  browser frame on /bars/ ("Proof it paid off."). `venueReport` moved to `public/js/venuereport.js` so the browser uses
+  the same math as the server.
+- The game's home screen: green felt banner ("Pull up a chair, Scott."), the name box in it, big tiles (New table, Join
+  with a code, Practice against bots), "Play for a real prize" card. The sign-in gate got the same banner.
+- Gotcha: the game already has a `.felt` class (the table). A tile named `.felt` grew to 600 px tall. Prefix new classes.

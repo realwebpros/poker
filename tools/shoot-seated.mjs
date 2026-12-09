@@ -11,7 +11,7 @@ const page = await browser.newPage();
 const logs = [];
 page.on('pageerror', (e) => logs.push('PAGEERROR ' + e.message));
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.goto(BASE + '/', { waitUntil: 'load' });
+await page.goto(BASE + '/play', { waitUntil: 'load' });
 await page.evaluate((v) => { localStorage.setItem('sd.name', JSON.stringify('Scott')); localStorage.setItem('sd.view', JSON.stringify(v)); }, VIEW);
 await page.reload({ waitUntil: 'load' });
 await page.waitForSelector('#practice'); await page.click('#practice');

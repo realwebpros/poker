@@ -27,7 +27,7 @@ await page.evaluate(() => { document.querySelector('#pf').birthday.value = '1980
 await page.click('#pf button.primary'); await sleep(2000);
 await page.screenshot({ path: OUT + 'g3-after.png' });
 console.log('too young ->', JSON.stringify(young), '| url', page.url(), '| on table', !!(await page.$('#stage')), '| errors', logs);
-await page.goto(BASE + '/', { waitUntil: 'load' }); await sleep(1000);
+await page.goto(BASE + '/play', { waitUntil: 'load' }); await sleep(1000);
 await page.click('#myacct'); await sleep(500);
 await page.screenshot({ path: OUT + 'g4-account.png' });
 await browser.close();

@@ -5,7 +5,7 @@ import { Members, whois } from './members.js';
 import { Tourney, cleanVenue } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
 import { googleEmail } from './google.js';
-import { venueReport } from './report.js';
+import { venueReport } from '../public/js/venuereport.js';
 
 export { Table, Tourney, Members };
 
@@ -240,7 +240,9 @@ export default {
     }
 
     if (path.startsWith('/api/')) return json({ error: 'not found' }, 404);
-    return env.ASSETS.fetch(request);
+    // Any address that is not a file is the game (/t/CODE, /m/CODE, /tv/…, /report/…): serve its page.
+    // The front page / is the marketing home (public/index.html, built by tools/site.mjs).
+    return env.ASSETS.fetch(new Request(new URL('/play', url), request));
   },
 };
 

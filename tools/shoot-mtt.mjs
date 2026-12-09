@@ -14,7 +14,7 @@ const logs = [];
 page.on('console', (m) => { if (m.type() === 'error') logs.push(m.text()); });
 page.on('pageerror', (e) => logs.push('PAGEERROR ' + e.message));
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.goto(BASE + '/', { waitUntil: 'load' });
+await page.goto(BASE + '/play', { waitUntil: 'load' });
 await page.evaluate(() => localStorage.setItem('sd.name', JSON.stringify('Scott')));
 await page.reload({ waitUntil: 'load' });
 await page.click('#new');

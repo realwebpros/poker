@@ -15,7 +15,9 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
   Its tables are normal `Table` DOs with `mode:'mtt'` and `T.mtt`; after every hand (or when stuck with one
   player) a table POSTs `/report` and waits; the answer carries places, moves out and players to add.
   Tables and tournaments share one code space. Moved players see `me.movedTo` and the app follows it.
-- `public/verify.html`, `public/fair.html`, `public/terms.html` checker, plain-words explainer, terms (play chips only, no gambling).
+- `/` is the marketing home, the game is `public/play.html` at `/play` (and every non-file address: the worker serves
+  `/play`; `not_found_handling: "none"`). Marketing pages come from `tools/site.mjs` (deploy runs it), including
+  `/fair` `/verify` `/terms` `/rules` whose sources are `site/pages/*.html`: edit those, never `public/<page>.html`.
 - `public/js/bot.js` house bot: decides from its own hole cards + board + pot only. Server-side in `Table`:
   a bot's turn sets a 1-2 s deadline and the alarm plays `botMove` (`botAct`). Host adds bots (`addbot`),
   home has "Practice against bots"; big-tournament hosts can add bots to the sign-up list.
@@ -70,7 +72,7 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
   -> Members `/google` -> same `signIn()` as the email code. Var `GOOGLE_CLIENT_ID` (GCP project `abesden-login`, origin
   https://abesden.com only), so `/api/auth/config` returns it only on host abesden.com; wpn.us shows email codes only.
 - Bar night report (12-09): `/report/<venue>#k=KEY` (`public/js/report.js`), API `/api/venue/:slug/report|sales`
-  (admin or `x-venue-key`), Lobby rows `vk:`/`vs:`/`vn:`, math `src/report.js`, test `test/report.mjs`. See HISTORY 12-09.
+  (admin or `x-venue-key`), Lobby rows `vk:`/`vs:`/`vn:`, math `public/js/venuereport.js`, sample `/report/sample`, test `test/report.mjs`. See HISTORY 12-09.
 - Lobby registry: tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT.md`.

@@ -13,7 +13,7 @@ async function player(name) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => logs.push(`${name} PAGEERROR ${e.message}`));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await page.goto(BASE + '/', { waitUntil: 'load' });
+  await page.goto(BASE + '/play', { waitUntil: 'load' });
   await page.evaluate((n, v) => { localStorage.setItem('sd.name', JSON.stringify(n)); if (v) localStorage.setItem('sd.view', JSON.stringify(v)); }, name, process.env.VIEW || '');
   await page.reload({ waitUntil: 'load' });
   return page;

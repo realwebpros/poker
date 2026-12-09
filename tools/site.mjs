@@ -1,6 +1,6 @@
-// The marketing pages (abesden.com/welcome, /friends, /bars), built from ONE source so the header and footer
+// The marketing pages (abesden.com/, /friends, /bars, plus /fair /terms /verify /rules from site/pages/), built from ONE source so the header and footer
 // never drift. Every picture is drawn in HTML/CSS/SVG. Run: node tools/site.mjs  (tools/deploy.sh runs it too)
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 const PUB = new URL('../public/', import.meta.url).pathname;
 const PREVIEW = false; // live since 12-09
 
@@ -111,8 +111,8 @@ function laptopTeam() {
 }
 
 // ---------- shared chrome ----------
-const NAV = [['/welcome/', 'Home'], ['/friends/', 'Game night'], ['/teams/', 'For teams'], ['/bars/', 'For bars'], ['/sponsors/', 'Sponsors'], ['/fair', 'Fair shuffle']];
-function page({ path, title, desc, body, script = '' }) {
+const NAV = [['/', 'Home'], ['/friends/', 'Game night'], ['/teams/', 'For teams'], ['/bars/', 'For bars'], ['/sponsors/', 'Sponsors'], ['/fair', 'Fair shuffle']];
+function page({ path, title, desc, body, script = '', head = '' }) {
   return `<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -125,10 +125,10 @@ ${PREVIEW ? '<meta name="robots" content="noindex">' : ''}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
 <link rel="stylesheet" href="/site.css?v=${Date.now().toString(36)}">
-</head><body>
-<header class="nav"><a class="logo" href="/welcome/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
+${head}</head><body>
+<header class="nav"><a class="logo" href="/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
   <nav>${NAV.map(([h, l]) => `<a href="${h}" class="${h === path ? 'on' : ''}">${l}</a>`).join('')}</nav>
-  <a class="btn play" href="/?play=1">Play free</a></header>
+  <a class="btn play" href="/play">Play free</a></header>
 <main>${body}</main>
 <footer class="foot"><div><b>Abe’s Den</b> · Texas Hold’em with play chips only. No money, ever: no buy-ins, no chip sales, no cash prizes from players.</div>
   <div><a href="/terms">Terms</a> · <a href="/fair">Fair shuffle</a> · <a href="/verify">Check a hand</a> · A <a href="https://webpros.net">Web Pros</a> product</div></footer>
@@ -138,7 +138,7 @@ ${script}
 
 // ---------- pages ----------
 const home = page({
-  path: '/welcome/', title: 'Abe’s Den · Poker night, anywhere',
+  path: '/', title: 'Abe’s Den · Poker night, anywhere',
   desc: 'Texas Hold’em with friends on your phones. See their faces, check every shuffle. Free, play chips only.',
   body: `
 <section class="hero">
@@ -146,7 +146,7 @@ const home = page({
     <span class="pill">Free · play chips only · nothing to download</span>
     <h1>Poker night,<br><span class="accent">anywhere.</span></h1>
     <p class="lead">Texas Hold’em with your crew on your phones. See their faces when it’s their turn, hear the table talk, and know every shuffle is honest.</p>
-    <div class="ctas"><a class="btn big primary" href="/?play=1">Deal me in</a><a class="btn big ghost" href="/bars/">For bars &amp; sponsors →</a></div>
+    <div class="ctas"><a class="btn big primary" href="/play">Deal me in</a><a class="btn big ghost" href="/bars/">For bars &amp; sponsors →</a></div>
   </div>
   <div class="hero-art">${phoneTable()}<div class="fan">${card('A', '♠', 'f1')}${card('A', '♥', 'f2')}${card('A', '♦', 'f3')}</div></div>
 </section>
@@ -156,6 +156,9 @@ const home = page({
   <a class="door" href="/teams/"><span class="num">3</span><h3>Your team, off the clock</h3><p>A private game only your coworkers can join. From their desk or couch, about an hour, faces at the table.</p><span class="go">For teams →</span></a>
   <a class="door" href="/fair"><span class="num">4</span><h3>Every shuffle, checked</h3><p>Each hand is locked before the deal and your phone proves it afterwards. No trust needed.</p><span class="go">See how →</span></a>
 </section>`,
+  // Apps installed before 12-09 open / (their start_url): send them, and old /?play=1 links, to the game.
+  head: `<script>if (matchMedia('(display-mode: standalone)').matches || navigator.standalone || /[?&]play/.test(location.search)) location.replace('/play');</script>`,
+  script: `<script>try { if (localStorage.getItem('sd.member')) { const b = document.querySelector('.btn.play'); b.textContent = 'Open the game'; } } catch {}</script>`,
 });
 
 const friends = page({
@@ -167,7 +170,7 @@ const friends = page({
     <span class="pill">For friends and family</span>
     <h1>Your table.<br><span class="accent">Their faces.</span></h1>
     <p class="lead">The old Friday game, back together from wherever everyone lives. Nobody installs anything: it opens in the phone’s browser.</p>
-    <div class="ctas"><a class="btn big primary" href="/?play=1">Make a table</a></div>
+    <div class="ctas"><a class="btn big primary" href="/play">Make a table</a></div>
   </div>
   <div class="hero-art two">${phoneInvite()}${phoneTable()}</div>
 </section>
@@ -179,7 +182,7 @@ const friends = page({
 </section>
 <section class="price">
   <div><h2>Free.</h2><p>Play chips only. No money changes hands in the game, ever, so it is just a game night.</p></div>
-  <a class="btn big primary" href="/?play=1">Deal me in</a>
+  <a class="btn big primary" href="/play">Deal me in</a>
 </section>`,
 });
 
@@ -214,6 +217,13 @@ const bars = page({
     <div class="calc-out"><div><small>Extra profit a month</small><b id="out">$0</b></div><div><small>A year</small><b id="year">$0</b></div></div>
   </div>
 </section>
+<section class="report-show" id="report">
+  <div class="rs-copy"><span class="pill">The morning after</span><h2>Proof it <span class="accent">paid off.</span></h2>
+    <p>After every poker night you get a private link: how many came, how many were new faces, how many came back, and how long they stayed. Type in the night’s sales and a typical night’s, and it shows you the difference, week after week.</p>
+    <p><a class="btn big primary" href="/report/sample" target="_blank">Open the sample report</a></p>
+    <p class="fine">Made-up numbers for a made-up bar. No player names or emails ever reach the bar or the sponsor without the player saying yes.</p></div>
+  <div class="rs-frame"><div class="rs-bar"><i></i><i></i><i></i><span>abesden.com/report/your-bar</span></div><iframe src="/report/sample" loading="lazy" title="A sample poker-night report" tabindex="-1"></iframe></div>
+</section>
 <section class="sponsor">
   <div><h2>What a sponsor gets</h2><p>Sponsors pay for being seen by a room full of locals for two hours. After every game they get a report.</p><p><a class="btn ghost" href="/sponsors/">Sponsors wanted →</a></p></div>
   <ul class="ticks">
@@ -224,7 +234,7 @@ const bars = page({
   </ul>
 </section>
 <section class="price" id="pilot">
-  <div><h2>Free pilot for the first bars.</h2><p>Six weeks, one night a week, set up for you. We count players and return visits; you tell us how the night’s sales compared. Then we set a fair monthly price together.</p></div>
+  <div><h2>Free pilot for the first bars.</h2><p>Six weeks, one night a week, set up for you. We count players and return visits, you type in how the night’s sales compared, and <a href="/report/sample">the report</a> keeps score. Then we set a fair monthly price together.</p></div>
   <a class="btn big primary" href="mailto:hello@webpros.net?subject=Abe%E2%80%99s%20Den%20bar%20pilot">Ask about the pilot</a>
 </section>
 <p class="legal">Free to enter, no purchase necessary. Play chips only: Abe’s Den is not gambling. Prizes come only from a sponsor, under official rules for each game.</p>`,
@@ -327,6 +337,23 @@ const sponsors = page({
 <p class="legal">Every sponsored game is free to enter with no purchase necessary, and runs under official rules. Play chips only: Abe’s Den is not gambling. Winners must be 18 or older; some states are excluded where the rules require it.</p>`,
 });
 
+// ---------- the plain pages (shuffle explainer, checker, terms, official rules): same header and footer ----------
+const DOCS = [
+  ['fair', '/fair', 'How every Abe’s Den shuffle is locked before the deal and checked by your own phone.'],
+  ['verify', '/verify', 'Check any Abe’s Den hand yourself: the shuffle is re-done in your browser, card by card.'],
+  ['terms', '/terms', 'Abe’s Den terms: play chips only, no money, what we keep and why.'],
+  ['rules', '/rules', 'Official rules for a sponsored Abe’s Den tournament: free to enter, no purchase necessary.'],
+];
+const docs = DOCS.map(([file, path, desc]) => {
+  const src = readFileSync(new URL(`../site/pages/${file}.html`, import.meta.url), 'utf8');
+  const title = src.match(/<title>([^<]*)<\/title>/)[1];
+  let inner = src.slice(src.indexOf('<body>') + 6, src.lastIndexOf('</body>'));
+  const before = inner.length;
+  inner = inner.replace(/\s*<div class="brand">.*?<\/div>\n/, '\n'); // the site header replaces the old one-line brand
+  if (inner.length === before) throw new Error(`site/pages/${file}.html: no brand line to replace`);
+  return [file, page({ path, title, desc, body: `<section class="doc">${inner}</section>`, head: '<link rel="stylesheet" href="/doc.css">' })];
+});
+
 // The share picture for these pages (1200x630, rendered by tools/share-site.mjs into public/og-site.png).
 const share = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
@@ -336,9 +363,14 @@ const share = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robo
 mkdirSync(PUB + 'share', { recursive: true });
 writeFileSync(PUB + 'share/index.html', share);
 
-for (const [dir, html] of [['welcome', home], ['friends', friends], ['teams', teams], ['bars', bars], ['sponsors', sponsors]]) {
+writeFileSync(PUB + 'index.html', home);
+for (const [file, html] of docs) writeFileSync(PUB + file + '.html', html);
+// Old address: /welcome/ was the home page until 12-09.
+mkdirSync(PUB + 'welcome', { recursive: true });
+writeFileSync(PUB + 'welcome/index.html', '<!DOCTYPE html><meta charset="utf-8"><link rel="canonical" href="https://abesden.com/"><meta http-equiv="refresh" content="0; url=/"><script>location.replace(\'/\' + location.hash)</script><a href="/">Abe’s Den</a>');
+for (const [dir, html] of [['friends', friends], ['teams', teams], ['bars', bars], ['sponsors', sponsors]]) {
   mkdirSync(PUB + dir, { recursive: true });
   writeFileSync(PUB + dir + '/index.html', html);
 }
-writeFileSync(PUB + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['welcome/', 'friends/', 'teams/', 'bars/', 'sponsors/', 'fair'].map((p) => `  <url><loc>https://abesden.com/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
-console.log('site: welcome, friends, teams, bars, sponsors, share, sitemap');
+writeFileSync(PUB + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'friends/', 'teams/', 'bars/', 'sponsors/', 'fair'].map((p) => `  <url><loc>https://abesden.com/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+console.log('site: home, friends, teams, bars, sponsors, fair, verify, terms, rules, share, sitemap');

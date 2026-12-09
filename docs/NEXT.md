@@ -5,6 +5,10 @@
 - "Mental poker" zero-trust tables for private games (no one, not even the server, sees cards).
 - Sounds, emoji reactions, hand history viewer in-app, host hand-off if the host leaves.
 
+## Brand (Scott, 2026-12-09)
+- [ ] **Logo rethink**: Scott isn't digging the red penny seal. Try a logo that is a picture of the app itself
+      (a phone with the table and a face on it, or the table from above), and show it beside the current seal at real size.
+
 ## Members + sponsored tournaments (2026-12-03)
 - [x] Scott runs `bash ~/forclaude/wpn-email-setup.sh` (DNS for wpn.us in SES + worker SES secrets; both were blocked for Claude).
 - [x] Once SES shows wpn.us verified: set `MAIL_FROM` to `Abe’s Den <noreply@wpn.us>` in wrangler.jsonc and redeploy.

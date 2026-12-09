@@ -34,7 +34,7 @@
 <body>
 <div class="adm">
   <div class="row" style="justify-content:space-between;margin-bottom:14px">
-    <div class="brand" style="margin:0"><a href="/" style="text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><img class="mark" src="/icons/icon.svg" alt="">Admin</a></div>
+    <div class="brand" style="margin:0"><a href="/play" style="text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><img class="mark" src="/icons/icon.svg" alt="">Admin</a></div>
     <button class="btn small" id="refresh">Refresh</button>
   </div>
   <div id="out"><div class="card-panel">Loading…</div></div>
@@ -56,7 +56,7 @@ const MODE = { cash: 'Cash game', tourney: 'Tournament', mtt: 'Big tournament' }
 
 async function load() {
   const r = await fetch('/api/admin/games', { headers: AH() });
-  if (!r.ok) { $('#out').innerHTML = '<div class="card-panel"><h2>Sign in first</h2><p class="muted">The admin area is for admin accounts. <a href="/">Sign in on the home screen</a> with your email, then come back to /admin.</p></div>'; return; }
+  if (!r.ok) { $('#out').innerHTML = '<div class="card-panel"><h2>Sign in first</h2><p class="muted">The admin area is for admin accounts. <a href="/play">Sign in on the game screen</a> with your email, then come back to /admin.</p></div>'; return; }
   const { now, games } = await r.json();
   const { members } = await (await fetch('/api/admin/members', { headers: AH() })).json().catch(() => ({ members: [] }));
   const LIVE = 10 * 60000;

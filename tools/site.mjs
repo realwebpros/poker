@@ -2,7 +2,7 @@
 // never drift. Every picture is drawn in HTML/CSS/SVG. Run: node tools/site.mjs  (tools/deploy.sh runs it too)
 import { writeFileSync, mkdirSync } from 'node:fs';
 const PUB = new URL('../public/', import.meta.url).pathname;
-const PREVIEW = true; // noindex until Scott says go
+const PREVIEW = false; // live since 12-09
 
 // ---------- drawn pieces ----------
 const RED = new Set(['♥', '♦']);
@@ -35,8 +35,8 @@ const PEOPLE = {
 };
 
 // The phone at a table: felt, board, a big face for whoever's turn it is, your cards, the buttons.
-function phoneTable() {
-  return `<div class="phone"><div class="screen">
+function phoneTable(extra = '') {
+  return `<div class="phone"><div class="screen">${extra}
     <div class="ph-top"><b>Friday game</b><span class="ph-fair">✓ Fair</span></div>
     <div class="ph-stage"><div class="ph-felt">
       <div class="ph-seat" style="left:50%;top:2%"><div class="ph-cards">${back()}${back()}</div><div class="ph-plate"><b>Walt</b><span>4,180</span></div></div>
@@ -111,7 +111,7 @@ function laptopTeam() {
 }
 
 // ---------- shared chrome ----------
-const NAV = [['/welcome/', 'Home'], ['/friends/', 'Game night'], ['/teams/', 'For teams'], ['/bars/', 'For bars'], ['/fair', 'Fair shuffle']];
+const NAV = [['/welcome/', 'Home'], ['/friends/', 'Game night'], ['/teams/', 'For teams'], ['/bars/', 'For bars'], ['/sponsors/', 'Sponsors'], ['/fair', 'Fair shuffle']];
 function page({ path, title, desc, body, script = '' }) {
   return `<!DOCTYPE html>
 <html lang="en"><head>
@@ -120,7 +120,7 @@ function page({ path, title, desc, body, script = '' }) {
 <meta name="description" content="${desc}">
 ${PREVIEW ? '<meta name="robots" content="noindex">' : ''}
 <meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">
-<meta property="og:image" content="https://abesden.com/og.png?v=1"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="https://abesden.com/og-site.png?v=1"><link rel="canonical" href="https://abesden.com${path}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
@@ -128,7 +128,7 @@ ${PREVIEW ? '<meta name="robots" content="noindex">' : ''}
 </head><body>
 <header class="nav"><a class="logo" href="/welcome/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
   <nav>${NAV.map(([h, l]) => `<a href="${h}" class="${h === path ? 'on' : ''}">${l}</a>`).join('')}</nav>
-  <a class="btn play" href="/">Play free</a></header>
+  <a class="btn play" href="/?play=1">Play free</a></header>
 <main>${body}</main>
 <footer class="foot"><div><b>Abe’s Den</b> · Texas Hold’em with play chips only. No money, ever: no buy-ins, no chip sales, no cash prizes from players.</div>
   <div><a href="/terms">Terms</a> · <a href="/fair">Fair shuffle</a> · <a href="/verify">Check a hand</a> · A <a href="https://webpros.net">Web Pros</a> product</div></footer>
@@ -146,7 +146,7 @@ const home = page({
     <span class="pill">Free · play chips only · nothing to download</span>
     <h1>Poker night,<br><span class="accent">anywhere.</span></h1>
     <p class="lead">Texas Hold’em with your crew on your phones. See their faces when it’s their turn, hear the table talk, and know every shuffle is honest.</p>
-    <div class="ctas"><a class="btn big primary" href="/">Deal me in</a><a class="btn big ghost" href="/bars/">For bars &amp; sponsors →</a></div>
+    <div class="ctas"><a class="btn big primary" href="/?play=1">Deal me in</a><a class="btn big ghost" href="/bars/">For bars &amp; sponsors →</a></div>
   </div>
   <div class="hero-art">${phoneTable()}<div class="fan">${card('A', '♠', 'f1')}${card('A', '♥', 'f2')}${card('A', '♦', 'f3')}</div></div>
 </section>
@@ -167,7 +167,7 @@ const friends = page({
     <span class="pill">For friends and family</span>
     <h1>Your table.<br><span class="accent">Their faces.</span></h1>
     <p class="lead">The old Friday game, back together from wherever everyone lives. Nobody installs anything: it opens in the phone’s browser.</p>
-    <div class="ctas"><a class="btn big primary" href="/">Make a table</a></div>
+    <div class="ctas"><a class="btn big primary" href="/?play=1">Make a table</a></div>
   </div>
   <div class="hero-art two">${phoneInvite()}${phoneTable()}</div>
 </section>
@@ -179,7 +179,7 @@ const friends = page({
 </section>
 <section class="price">
   <div><h2>Free.</h2><p>Play chips only. No money changes hands in the game, ever, so it is just a game night.</p></div>
-  <a class="btn big primary" href="/">Deal me in</a>
+  <a class="btn big primary" href="/?play=1">Deal me in</a>
 </section>`,
 });
 
@@ -215,7 +215,7 @@ const bars = page({
   </div>
 </section>
 <section class="sponsor">
-  <div><h2>What a sponsor gets</h2><p>Sponsors pay for being seen by a room full of locals for two hours. After every game they get a report.</p></div>
+  <div><h2>What a sponsor gets</h2><p>Sponsors pay for being seen by a room full of locals for two hours. After every game they get a report.</p><p><a class="btn ghost" href="/sponsors/">Sponsors wanted →</a></p></div>
   <ul class="ticks">
     <li><b>Their logo on the TV</b> all game long, and on the winner screen.</li>
     <li><b>A card on every player’s phone</b> at each blind level.</li>
@@ -289,8 +289,56 @@ const teams = page({
 <p class="legal">Play chips only: Abe’s Den is not gambling. Prizes come from the company, never from players. A prize an employer gives an employee may count as pay; your HR or payroll team will know how to handle it.</p>`,
 });
 
-for (const [dir, html] of [['welcome', home], ['friends', friends], ['teams', teams], ['bars', bars]]) {
+// A sponsor's card popping up on a player's phone, the way the real game shows it at each blind level.
+const spCard = `<div class="ph-sp"><span class="tv-logo">HB</span><div><small>Blinds are up to 100/200 · brought to you by</small><b>Hometown Brewing</b><em>Show this screen: $2 off a pint tonight</em></div></div>`;
+
+const sponsors = page({
+  path: '/sponsors/', title: 'Sponsors wanted · Abe’s Den',
+  desc: 'Put your business on game night: your logo on the bar TV and every player’s phone, for a prize you choose.',
+  body: `
+<section class="hero">
+  <div class="hero-copy">
+    <span class="pill">Sponsors wanted</span>
+    <h1>Put your name<br>on <span class="accent">game night.</span></h1>
+    <p class="lead">Local businesses put up a prize for a free tournament at a bar, a company team night or a charity game. In return, a room full of people sees your name for two hours, on the big screen and on their own phones.</p>
+    <div class="ctas"><a class="btn big primary" href="#ask">Sponsor a game</a><a class="btn big ghost" href="/bars/">See the bar side →</a></div>
+  </div>
+  <div class="hero-art">${phoneTable(spCard)}</div>
+</section>
+<section class="beats">
+  <div class="beat"><span class="num">1</span><h3>Pick a game</h3><p>A weekly bar night near your shop, a company’s team game, or a charity night. We match you up.</p></div>
+  <div class="beat"><span class="num">2</span><h3>Choose the prize</h3><p>A gift card, a growler, a dinner, or money given to a charity in the winner’s name. Your call.</p></div>
+  <div class="beat"><span class="num">3</span><h3>Be seen all night</h3><p>Your logo on the TV and the winner screen, and a card on every phone at each blind level with your offer.</p></div>
+  <div class="beat"><span class="num">4</span><h3>Get the numbers</h3><p>After the game: players, minutes played, how many times your message was seen, and who asked to hear from you.</p></div>
+</section>
+<section class="dark">
+  <div><span class="pill ondark">Who sponsors</span><h2>Good fits</h2><p>Anyone who wants locals, or a certain crowd, to remember their name.</p></div>
+  <ul class="ticks light">
+    <li><b>Breweries and distributors</b> at the bars that pour them.</li>
+    <li><b>Shops and restaurants</b> near the bar: an offer people can use tonight.</li>
+    <li><b>Banks, dealers, insurance and real-estate agents</b> who sponsor local teams already.</li>
+    <li><b>Charities and causes</b>: a game where the prize is a donation.</li>
+  </ul>
+</section>
+<section class="price" id="ask">
+  <div><h2>Sponsors wanted.</h2><p>Tell us your business, your area and the kind of game you want. During the pilot there is no fee to sponsor: you provide the prize, we do the rest.</p></div>
+  <a class="btn big primary" href="mailto:hello@webpros.net?subject=Sponsoring%20an%20Abe%E2%80%99s%20Den%20game">Sponsor a game</a>
+</section>
+<p class="legal">Every sponsored game is free to enter with no purchase necessary, and runs under official rules. Play chips only: Abe’s Den is not gambling. Winners must be 18 or older; some states are excluded where the rules require it.</p>`,
+});
+
+// The share picture for these pages (1200x630, rendered by tools/share-site.mjs into public/og-site.png).
+const share = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="/site.css"></head><body class="sharecard">
+<div class="sc"><div><div class="logo"><img src="/logo-seal.svg" alt="">Abe’s Den</div><h1>Poker night,<br><span class="accent">anywhere.</span></h1><p>Hold’em with friends, teams and bars. Free, play chips only.</p></div>
+<div class="sc-art">${phoneTable()}</div></div></body></html>`;
+mkdirSync(PUB + 'share', { recursive: true });
+writeFileSync(PUB + 'share/index.html', share);
+
+for (const [dir, html] of [['welcome', home], ['friends', friends], ['teams', teams], ['bars', bars], ['sponsors', sponsors]]) {
   mkdirSync(PUB + dir, { recursive: true });
   writeFileSync(PUB + dir + '/index.html', html);
 }
-console.log('site: welcome, friends, teams, bars');
+writeFileSync(PUB + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['welcome/', 'friends/', 'teams/', 'bars/', 'sponsors/', 'fair'].map((p) => `  <url><loc>https://abesden.com/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+console.log('site: welcome, friends, teams, bars, sponsors, share, sitemap');

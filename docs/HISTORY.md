@@ -101,10 +101,16 @@ Scott asked for a marketing site, "big, bold and beautiful", and how to price th
   /welcome/ (home: "Poker night, anywhere."), /friends/ (game night), /bars/ ("Fill your Tuesday.": drawn bar TV with a
   REAL QR to abesden.com, 4 beats, a profit calculator the owner moves themselves, what sponsors get, free 6-week pilot
   via mailto). Pictures all drawn in HTML/CSS/SVG (phone at a table with a big face, text-message invite, bar wall + TV).
-- PREVIEW: `noindex`, nothing in the app links to them, "/" still shows sign-in. Going live = PREVIEW=false in site.mjs,
+- (Was a preview first; live the same day, below.)
   signed-out "/" shows /welcome/, a matching share card.
 - Pricing thinking (for Scott, 12-09): bars pay ~$175-200/night for hosted trivia; we need no host, so come in well under.
   Prove it with a free pilot at 2-3 bars (players, return visits + the bar's own sales number), then set the price.
 - 12-09: /teams/ added ("Hang out. Off the clock."): a company-only game (the sponsored tournament's email-domain lock,
   set up by us from /admin), a drawn laptop with coworkers' faces + a team-chat invite, "Easier to say yes to than happy
   hour", customer nights for vendors, free for the first teams then a price per event. Nav + home door added.
+- 12-09 LIVE (Scott: "go ahead and make it live"): signed-out "/" goes to /welcome/ (route() in app.js; Play buttons
+  use /?play=1 so they reach sign-in); noindex off, canonical links, sitemap.xml + robots.txt, share picture
+  public/og-site.png (`tools/share-site.mjs` on the local server, refuses without Inter Tight; bump ?v= in site.mjs).
+  New /sponsors/ ("Sponsors wanted. Put your name on game night."): the real blind-level sponsor card drawn on a phone,
+  4 beats, good fits, no sponsor fee during the pilot (sponsor provides the prize), mailto hello@webpros.net.
+  The sign-in screen links "What is Abe’s Den?" to /welcome/.

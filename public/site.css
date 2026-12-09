@@ -194,3 +194,16 @@ main > section { padding: clamp(48px, 7vw, 96px) clamp(18px, 5vw, 72px); max-wid
 .ticks.light li { background: rgba(255,255,255,.08); color: #e6f0ea; }
 .ticks.light li b { color: #fff; }
 @media (max-width: 960px) { .chat { position: relative; right: auto; width: 92%; margin: -30px auto 0; } .laptop { padding-bottom: 0; } }
+
+/* sponsor card on the drawn phone (same as the game's real one at each blind level) */
+.phone .screen { position: relative; }
+.ph-sp { position: absolute; left: 10px; right: 10px; top: 96px; z-index: 5; display: flex; gap: 10px; align-items: center; background: #fff; border-radius: 14px; padding: 10px; box-shadow: 0 10px 26px rgba(16,24,40,.3); font-size: 12px; }
+.ph-sp .tv-logo { width: 42px; height: 42px; font-size: 14px; border-radius: 10px; }
+.ph-sp small { display: block; color: #5b554c; font-size: 10.5px; } .ph-sp b { display: block; font-size: 15px; } .ph-sp em { display: block; font-style: normal; color: #8a5300; font-weight: 600; margin-top: 2px; }
+
+/* share card 1200x630 */
+body.sharecard { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: radial-gradient(ellipse at 80% 10%, #fff 0, var(--paper) 50%, var(--paper-2)); }
+.sc { display: grid; grid-template-columns: 1fr 420px; height: 630px; padding: 0 70px; align-items: center; gap: 30px; }
+.sc .logo { font-size: 30px; margin-bottom: 34px; } .sc .logo img { width: 56px; height: 56px; }
+.sc h1 { font-size: 104px; } .sc p { font-size: 28px; color: var(--ink-2); margin: 26px 0 0; }
+.sc-art { height: 630px; position: relative; } .sc-art .phone { position: absolute; top: 60px; left: 40px; transform: rotate(4deg); }

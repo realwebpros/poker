@@ -252,7 +252,7 @@ function renderGate() {
   document.title = 'Abe’s Den';
   app.innerHTML = `<div class="home gate">
     <div class="brand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>
-    <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked.</p>
+    <p class="tag">Texas Hold'em with friends. Play chips only, and every shuffle can be checked. <a href="/welcome/">What is Abe’s Den?</a></p>
     <div class="card-panel">
       <h2>Sign in or join</h2>
       <p class="muted" style="margin-top:0">It's free, and there's no password: type your email and we send you a 6-digit code. ${/^\/[tm]\//.test(location.pathname) ? 'Then you go straight to the game you were invited to.' : ''}</p>
@@ -277,7 +277,8 @@ function route() {
   const H = { esc, fmt, cardHTML, icon, ordinal, go };
   if (tv) return import('./tv.js').then((m) => { tvMod = m; m.openTVPath(tv[1], H); });
   if (/^\/tv\/?$/.test(location.pathname)) return import('./tv.js').then((m) => { tvMod = m; m.openTVHome(H); });
-  if (!member()) return renderGate();
+  // Not signed in: the bare address shows the marketing home (abesden.com/welcome/); its Play buttons come back as /?play=1.
+  if (!member()) { if (location.pathname === '/' && !new URLSearchParams(location.search).has('play')) return location.replace('/welcome/'); return renderGate(); }
   if (!member().complete) return renderProfileGate();
   const m = location.pathname.match(/^\/([tm])\/([A-Za-z0-9]{6})\/?$/);
   if (m && m[1] === 't') TABLE.open(m[2].toUpperCase());

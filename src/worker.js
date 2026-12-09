@@ -5,6 +5,7 @@ import { Members, whois } from './members.js';
 import { Tourney, cleanVenue } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
 import { googleEmail } from './google.js';
+import { venueReport } from './report.js';
 
 export { Table, Tourney, Members };
 
@@ -198,6 +199,38 @@ export default {
     }
 
     // A venue's fixed TV address: which of its tournaments to show right now (the TV asks every 10 minutes).
+    // A bar's night report: a private link per venue (/report/joes-pub#k=KEY) or an admin.
+    const vr = path.match(/^\/api\/venue\/([a-z0-9-]{3,40})\/(report|sales)$/i);
+    if (vr) {
+      const slug = vr[1].toLowerCase();
+      const lobby = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+      const key = request.headers.get('x-venue-key') || '';
+      const ok = (await isAdmin()) || (key.length >= 20 && (await (await lobby.fetch('https://lobby/venue-check', { method: 'POST', body: JSON.stringify({ slug, key }) })).json()).ok);
+      if (!ok) return json({ error: 'This report link is not valid. Ask us for a new one.' }, 403);
+      if (vr[2] === 'sales') {
+        if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
+        return lobby.fetch('https://lobby/venue-sales', { method: 'POST', body: JSON.stringify({ ...(await request.json().catch(() => ({}))), slug }) });
+      }
+      const d = await (await lobby.fetch('https://lobby/venue-data?slug=' + slug)).json();
+      if (d.error) return json(d, 404);
+      const nights = await Promise.all(d.codes.map(async (code) => {
+        if (d.cache[code]) return d.cache[code];
+        const r = await env.TOURNEY.get(env.TOURNEY.idFromName(code)).fetch('https://tourney/night').catch(() => null);
+        if (!r || !r.ok) return null;
+        const n = await r.json().catch(() => null);
+        // A finished night never changes: keep it, so the report outlives the tournament (deleted after 45 quiet days).
+        if (n && n.status === 'finished') await lobby.fetch('https://lobby/venue-cache', { method: 'POST', body: JSON.stringify({ code, night: n }) });
+        return n;
+      }));
+      return json({ slug, name: d.name, ...venueReport(nights.filter(Boolean), d.sales, { test: url.searchParams.has('test') }) });
+    }
+    if (path === '/api/admin/venue-key' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      const slug = cleanVenue(b.slug);
+      if (!slug) return json({ error: 'bad venue' }, 400);
+      return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/venue-key', { method: 'POST', body: JSON.stringify({ slug }) });
+    }
+
     const vn = path.match(/^\/api\/venue\/([a-z0-9-]{3,40})$/i);
     if (vn) return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/venue?slug=' + vn[1].toLowerCase());
 
@@ -248,8 +281,44 @@ export class Lobby extends DurableObject {
       const v = (await this.ctx.storage.get('v:' + slug)) || { slug, games: [] };
       v.name = name || v.name;
       v.games = [{ code, startAt, made: Date.now() }, ...v.games.filter((g) => g.code !== code)].slice(0, 20);
+      v.all = [code, ...(v.all || v.games.map((g) => g.code)).filter((c) => c !== code)].slice(0, 200); // every night, for the report
       await this.ctx.storage.put('v:' + slug, v);
       return json({ ok: true });
+    }
+    // ----- a bar's night report -----
+    if (url.pathname === '/venue-key') { // a new private link; the old one stops working
+      const { slug } = await request.json();
+      if (!(await this.ctx.storage.get('v:' + slug))) return json({ error: 'No venue with that address yet' }, 404);
+      const key = [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      await this.ctx.storage.put('vk:' + slug, await sha256Hex(key));
+      return json({ key });
+    }
+    if (url.pathname === '/venue-check') {
+      const { slug, key } = await request.json();
+      const want = await this.ctx.storage.get('vk:' + slug);
+      return json({ ok: !!want && want === (await sha256Hex(String(key))) });
+    }
+    if (url.pathname === '/venue-data') {
+      const slug = url.searchParams.get('slug');
+      const v = await this.ctx.storage.get('v:' + slug);
+      if (!v) return json({ error: 'No venue with that address' }, 404);
+      const codes = v.all || v.games.map((g) => g.code);
+      const cache = Object.fromEntries([...(await this.ctx.storage.get(codes.map((c) => 'vn:' + c))).entries()].map(([k, n]) => [k.slice(3), n]));
+      return json({ name: v.name, codes, cache, sales: (await this.ctx.storage.get('vs:' + slug)) || { nights: {} } });
+    }
+    if (url.pathname === '/venue-cache') {
+      const { code, night } = await request.json();
+      await this.ctx.storage.put('vn:' + code, night);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/venue-sales') { // the bar's own numbers: a typical night before poker, and each poker night
+      const b = await request.json();
+      const s = (await this.ctx.storage.get('vs:' + b.slug)) || { nights: {} };
+      const money = (v) => (v === '' || v == null ? null : Math.max(0, Math.min(10000000, Math.round(Number(v) || 0))));
+      if ('baseline' in b) s.baseline = money(b.baseline);
+      if (b.code && /^[A-Z0-9]{6}$/.test(b.code)) { const m = money(b.sales); if (m == null) delete s.nights[b.code]; else s.nights[b.code] = m; }
+      await this.ctx.storage.put('vs:' + b.slug, s);
+      return json({ ok: true, sales: s });
     }
     if (url.pathname === '/venue') {
       const v = await this.ctx.storage.get('v:' + url.searchParams.get('slug'));

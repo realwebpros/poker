@@ -87,7 +87,7 @@ async function load() {
       <div id="spformwrap"></div>
       ${games.filter((g) => g.sponsor).map((g) => `<div class="grow"><div><b>${esc(g.name)}</b> <span class="small muted">${g.id} · ${esc(g.sponsor)}${g.venue ? ` · <a href="/tv/${esc(g.venue)}" target="_blank">/tv/${esc(g.venue)}</a>` : ''}</span>
         <div class="meta">${g.humans} entered · ${g.status === 'finished' ? `won by ${esc(g.winner || '?')} · ${g.claims} claim${g.claims === 1 ? '' : 's'} in` : g.status === 'waiting' ? 'signing up' : `${g.left} left`}</div></div>
-        <div class="acts"><a class="btn small" href="/m/${g.id}" target="_blank">Open</a><button class="btn small ghost" data-detail="${g.id}">Entries${g.claims ? ' + claims' : ''}</button><button class="btn small ghost kill" data-kill="${g.id}" data-kind="tourney" data-name="${esc(g.name)}">Close</button></div>
+        <div class="acts"><a class="btn small" href="/m/${g.id}" target="_blank">Open</a><button class="btn small ghost" data-detail="${g.id}">Entries${g.claims ? ' + claims' : ''}</button>${g.venue ? `<a class="btn small ghost" href="/report/${esc(g.venue)}" target="_blank">Bar report</a><button class="btn small ghost" data-vkey="${esc(g.venue)}" title="Makes a private link for the bar. Any older link for this bar stops working.">Bar report link</button>` : ''}<button class="btn small ghost kill" data-kill="${g.id}" data-kind="tourney" data-name="${esc(g.name)}">Close</button></div>
         <div class="detail" id="d-${g.id}" hidden></div></div>`).join('') || '<div class="empty" style="margin-top:8px">None yet.</div>'}
     </div>
     <div class="card-panel"><h2>Playing now</h2>${live.filter((g) => !g.tourney).map(row).join('') || '<div class="empty">Nobody is playing right now.</div>'}</div>
@@ -96,6 +96,18 @@ async function load() {
     <p class="small muted">Watching a table shows what any watcher sees: nobody's hidden cards. Tables count as live when someone (not a bot) is connected in the last 10 minutes. ${tables.length} tables and ${games.filter((g) => g.kind === 'tourney').length} big tournaments in the last 45 days.</p>`;
 }
 // Close a game for good: everyone there is sent home and the table (or tournament and all its tables) is deleted.
+// A bar's private report link (the bar opens it without signing in). Making a new one turns off the old one.
+$('#out').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-vkey]');
+  if (!b) return;
+  if (!confirm(`Make a new private report link for ${b.dataset.vkey}? Any older link for this bar stops working.`)) return;
+  const r = await fetch('/api/admin/venue-key', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify({ slug: b.dataset.vkey }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return alert(j.error || 'Could not make the link');
+  const link = `${location.origin}/report/${b.dataset.vkey}#k=${j.key}`;
+  try { await navigator.clipboard.writeText(link); } catch {}
+  prompt('Send this link to the bar (copied). It shows their poker-night report, no sign-in needed:', link);
+});
 $('#out').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-kill]');
   if (!b) return;

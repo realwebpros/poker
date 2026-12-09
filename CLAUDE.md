@@ -69,6 +69,8 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
 - Google sign-in (12-03): `src/google.js` checks the ID token (Google JWKS, aud/iss/exp/email_verified); `/api/auth/google`
   -> Members `/google` -> same `signIn()` as the email code. Var `GOOGLE_CLIENT_ID` (GCP project `abesden-login`, origin
   https://abesden.com only), so `/api/auth/config` returns it only on host abesden.com; wpn.us shows email codes only.
+- Bar night report (12-09): `/report/<venue>#k=KEY` (`public/js/report.js`), API `/api/venue/:slug/report|sales`
+  (admin or `x-venue-key`), Lobby rows `vk:`/`vs:`/`vn:`, math `src/report.js`, test `test/report.mjs`. See HISTORY 12-09.
 - Lobby registry: tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT.md`.

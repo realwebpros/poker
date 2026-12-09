@@ -114,3 +114,15 @@ Scott asked for a marketing site, "big, bold and beautiful", and how to price th
   New /sponsors/ ("Sponsors wanted. Put your name on game night."): the real blind-level sponsor card drawn on a phone,
   4 beats, good fits, no sponsor fee during the pilot (sponsor provides the prize), mailto hello@webpros.net.
   The sign-in screen links "What is Abe’s Den?" to /welcome/.
+
+## 2026-12-09: night report for bars
+The proof for the bar pilot. `/report/<venue>#k=KEY` (`public/js/report.js`, opened from `route()` with no sign-in):
+last night's players, new faces, came back, average minutes stayed, sponsor views, the top three; the bar types its
+sales for each night and a typical same weekday before poker, and sees the difference; every night as a bar
+(new vs came back); totals (nights, players a night, different people, regulars 3+, hours of play, average sales lift).
+- Data: Tourney `/night` (counts; players as one-way keys sha256('night|'+email or pid), no names or emails).
+  Worker `/api/venue/:slug/report|sales` (admin, or `x-venue-key`); Lobby keeps `vk:slug` (hash of the key),
+  `vs:slug` (sales), `vn:CODE` (a finished night, kept so it outlives the tournament's 45-day delete) and
+  `v.all` (up to 200 nights; the TV list stays 20). Math in `src/report.js` (`venueReport`, plain Node).
+- /admin: "Bar report" (admins see it signed in) and "Bar report link" (a new private link; the old one stops working).
+- Tests: `node test/report.mjs` (math), `node test/sponsored.mjs && node test/report.mjs http://127.0.0.1:8799`.

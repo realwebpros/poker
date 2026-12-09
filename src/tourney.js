@@ -113,6 +113,23 @@ export class Tourney extends DurableObject {
         report: this.sponsorReport(),
       });
     }
+    if (path === '/night') { // one night for a bar's report: counts only, players as one-way keys (no names, no emails)
+      const M = this.M;
+      const sp = M.settings.sponsor || {};
+      const people = Object.entries(M.players).filter(([, p]) => !p.bot);
+      const outs = Object.values(M.players).map((p) => p.outAt || 0);
+      const endedAt = M.status === 'finished' ? Math.max(...outs) : null;
+      const mins = (p) => (M.startedAt ? Math.max(0, Math.round(((p.outAt || endedAt || Date.now()) - M.startedAt) / 60000)) : 0);
+      const players = await Promise.all(people.map(async ([pid, p]) => ({
+        k: (await sha256Hex('night|' + (p.email ? p.email.toLowerCase() : pid))).slice(0, 16), minutes: mins(p) })));
+      const r = this.sponsorReport();
+      return json({
+        code: M.id, name: M.settings.name, status: M.status, sponsor: sp.name || null, test: !!sp.test,
+        startAt: sp.startAt || null, startedAt: M.startedAt || null, endedAt, players,
+        top: (M.places || []).filter((x) => x.place <= 3).sort((a, b) => a.place - b.place),
+        optIns: r.optIns, messageViews: r.messageViews, minutes: r.minutes,
+      });
+    }
     if (path === '/ws') return this.connect(request, url);
     if (path === '/report' && request.method === 'POST') return json(await this.report(await request.json()));
     return json({ error: 'not found' }, 404);

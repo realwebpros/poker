@@ -277,6 +277,9 @@ function route() {
   const H = { esc, fmt, cardHTML, icon, ordinal, go };
   if (tv) return import('./tv.js').then((m) => { tvMod = m; m.openTVPath(tv[1], H); });
   if (/^\/tv\/?$/.test(location.pathname)) return import('./tv.js').then((m) => { tvMod = m; m.openTVHome(H); });
+  // A bar's poker-night report: opened from the private link we send the bar, no sign-in.
+  const rp = location.pathname.match(/^\/report\/([a-z0-9-]{3,40})\/?$/i);
+  if (rp) return import('./report.js').then((m) => m.openReport(rp[1].toLowerCase(), H));
   // Not signed in: the bare address shows the marketing home (abesden.com/welcome/); its Play buttons come back as /?play=1.
   if (!member()) { if (location.pathname === '/' && !new URLSearchParams(location.search).has('play')) return location.replace('/welcome/'); return renderGate(); }
   if (!member().complete) return renderProfileGate();

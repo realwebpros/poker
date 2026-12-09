@@ -141,3 +141,15 @@ sales for each night and a typical same weekday before poker, and sees the diffe
 - The game's home screen: green felt banner ("Pull up a chair, Scott."), the name box in it, big tiles (New table, Join
   with a code, Practice against bots), "Play for a real prize" card. The sign-in gate got the same banner.
 - Gotcha: the game already has a `.felt` class (the table). A tile named `.felt` grew to 600 px tall. Prefix new classes.
+
+## 2026-12-09: contact form with tickets, and logo options
+- `/contact/` (built by `tools/site.mjs`, `?about=bar|sponsor|team|player|other` picks the topic). The bar, team and
+  sponsor "Ask" buttons now go there instead of mailto. Footer and nav link to it.
+- `POST /api/contact` -> `cleanTicket` -> Lobby `tk:0000101` (counter `tseq`, starts at 101), then SES emails the team
+  (Reply-To = the sender, so answering from the inbox reaches them) and sends the sender a copy with the ticket number.
+  Hidden `website` field = robots get a fake ok and no ticket; 5 messages per hour per address.
+- The forward address is NOT in the repo (public): it is Lobby `contactTo`, set in /admin (Messages card, "Change") or
+  `POST /api/admin/contact-to`; empty = `CLAIMS_TO`. Set 12-09 to Scott's chosen inbox; a live test ticket #101 mailed fine.
+- /admin "Messages" card: open/done tabs, new/open/done, reply by email, private notes. Test: `node test/contact.mjs` (local).
+- Logo options as a picture of the app: `tools/logo-options.mjs` -> `brand/app-logo-{a,b,c,d}.svg` and the compare page
+  abesden.com/logo-options/ (noindex), each beside the seal in the header, on an iPhone home screen, a tab and the felt.

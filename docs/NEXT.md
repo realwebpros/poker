@@ -6,7 +6,7 @@
 - Sounds, emoji reactions, hand history viewer in-app, host hand-off if the host leaves.
 
 ## Brand (Scott, 2026-12-09)
-- [ ] **Logo rethink**: Scott isn't digging the red penny seal. Try a logo that is a picture of the app itself
+- [ ] **Logo rethink** (options A-D drawn 12-09 at abesden.com/logo-options/, waiting on Scott's pick): Scott isn't digging the red penny seal. Try a logo that is a picture of the app itself
       (a phone with the table and a face on it, or the table from above), and show it beside the current seal at real size.
 
 ## Members + sponsored tournaments (2026-12-03)

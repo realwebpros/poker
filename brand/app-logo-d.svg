@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#a32638"/>
+    <rect x="6" y="22" width="88" height="56" rx="10" fill="#16130f"/>
+    <rect x="11" y="26" width="78" height="48" rx="6.5" fill="#1d6b4a"/>
+    <ellipse cx="50" cy="50" rx="30" ry="17" fill="#23825a" stroke="#e2ad3b" stroke-width="1.4"/>
+    <g transform="translate(44 50) rotate(-8)">
+    <rect x="-5" y="-7" width="10" height="14" rx="1.4000000000000001" fill="#fffaf0" stroke="rgba(0,0,0,.18)" stroke-width="0.3"/>
+    <text x="-3.8" y="-2.2" font-family="Inter Tight, Inter, Arial, sans-serif" font-weight="900" font-size="4.6000000000000005" fill="#16130f">A</text>
+    <text x="0" y="4.2" text-anchor="middle" font-family="Arial, sans-serif" font-size="7.199999999999999" fill="#16130f">♠&#xFE0E;</text></g><g transform="translate(56 50) rotate(8)">
+    <rect x="-5" y="-7" width="10" height="14" rx="1.4000000000000001" fill="#fffaf0" stroke="rgba(0,0,0,.18)" stroke-width="0.3"/>
+    <text x="-3.8" y="-2.2" font-family="Inter Tight, Inter, Arial, sans-serif" font-weight="900" font-size="4.6000000000000005" fill="#c8202f">A</text>
+    <text x="0" y="4.2" text-anchor="middle" font-family="Arial, sans-serif" font-size="7.199999999999999" fill="#c8202f">♥&#xFE0E;</text></g>
+    <g><clipPath id="c760"><circle cx="50" cy="31" r="6.5"/></clipPath>
+    <circle cx="50" cy="31" r="6.5" fill="#f4d58d"/>
+    <g clip-path="url(#c760)"><ellipse cx="50" cy="37.175" rx="5.07" ry="4.03" fill="#a32638"/>
+    <circle cx="50" cy="30.22" r="2.6" fill="#e9b48a"/>
+    <path d="M47.27 29.7 a2.73 2.6 0 0 1 5.46 0 q-2.73 -1.04 -5.46 0z" fill="#3b2a1e"/></g>
+    <circle cx="50" cy="31" r="6.5" fill="none" stroke="#e2ad3b" stroke-width="1.04"/></g><g><clipPath id="c809"><circle cx="22" cy="50" r="5"/></clipPath>
+    <circle cx="22" cy="50" r="5" fill="#cfe3d8"/>
+    <g clip-path="url(#c809)"><ellipse cx="22" cy="54.75" rx="3.9000000000000004" ry="3.1" fill="#2f5d9b"/>
+    <circle cx="22" cy="49.4" r="2" fill="#c98d66"/>
+    <path d="M19.9 49 a2.1 2 0 0 1 4.2 0 q-2.1 -0.8 -4.2 0z" fill="#3b2a1e"/></g>
+    <circle cx="22" cy="50" r="5" fill="none" stroke="#fbf7ee" stroke-width="0.8"/></g><g><clipPath id="c1201"><circle cx="78" cy="50" r="5"/></clipPath>
+    <circle cx="78" cy="50" r="5" fill="#cfe3d8"/>
+    <g clip-path="url(#c1201)"><ellipse cx="78" cy="54.75" rx="3.9000000000000004" ry="3.1" fill="#4a7a3a"/>
+    <circle cx="78" cy="49.4" r="2" fill="#f0c9a4"/>
+    <path d="M75.9 49 a2.1 2 0 0 1 4.2 0 q-2.1 -0.8 -4.2 0z" fill="#3b2a1e"/></g>
+    <circle cx="78" cy="50" r="5" fill="none" stroke="#fbf7ee" stroke-width="0.8"/></g><g><clipPath id="c1252"><circle cx="50" cy="69" r="5"/></clipPath>
+    <circle cx="50" cy="69" r="5" fill="#cfe3d8"/>
+    <g clip-path="url(#c1252)"><ellipse cx="50" cy="73.75" rx="3.9000000000000004" ry="3.1" fill="#7a4a9a"/>
+    <circle cx="50" cy="68.4" r="2" fill="#8d5a3b"/>
+    <path d="M47.9 68 a2.1 2 0 0 1 4.2 0 q-2.1 -0.8 -4.2 0z" fill="#3b2a1e"/></g>
+    <circle cx="50" cy="69" r="5" fill="none" stroke="#fbf7ee" stroke-width="0.8"/></g></svg>

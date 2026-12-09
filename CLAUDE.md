@@ -73,6 +73,8 @@ Renamed Abe’s Den 12-03 (logo: red penny seal, `brand/`; `brand/render.mjs` ma
   https://abesden.com only), so `/api/auth/config` returns it only on host abesden.com; wpn.us shows email codes only.
 - Bar night report (12-09): `/report/<venue>#k=KEY` (`public/js/report.js`), API `/api/venue/:slug/report|sales`
   (admin or `x-venue-key`), Lobby rows `vk:`/`vs:`/`vn:`, math `public/js/venuereport.js`, sample `/report/sample`, test `test/report.mjs`. See HISTORY 12-09.
+- Contact (12-09): `/contact/` -> `/api/contact` -> Lobby tickets `tk:` (+ SES to Lobby `contactTo`, set in /admin, never in
+  the repo) and a copy to the sender; /admin Messages card. Test `test/contact.mjs`. Logo options: `tools/logo-options.mjs`.
 - Lobby registry: tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT.md`.

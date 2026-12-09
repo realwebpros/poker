@@ -2,6 +2,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Table } from './table.js';
 import { Members, whois } from './members.js';
+import { sendMail, mailReady } from './mail.js';
 import { Tourney, cleanVenue } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
 import { googleEmail } from './google.js';
@@ -146,7 +147,44 @@ export default {
       return res;
     }
 
+    // The contact form (abesden.com/contact/): kept as a ticket in the Lobby, emailed to whoever /admin says, copy to the sender.
+    if (path === '/api/contact' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      if (b.website) return json({ ok: true, no: 0 }); // the hidden field only robots fill in
+      const t = cleanTicket(b);
+      if (t.error) return json(t, 400);
+      const lobby = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
+      if (!env.DEV) {
+        const ip = request.headers.get('cf-connecting-ip') || '';
+        const r = await lobby.fetch('https://lobby/rate', { method: 'POST', body: JSON.stringify({ key: 'contact:' + ip, max: 5 }) });
+        if (r.status === 429) return json({ error: 'That is a lot of messages from here. Try again in an hour.' }, 429);
+      }
+      const { no, to } = await (await lobby.fetch('https://lobby/ticket-add', { method: 'POST', body: JSON.stringify(t) })).json();
+      const mailed = { team: false, copy: false };
+      if (mailReady(env)) {
+        const lines = [`Ticket #${no} · ${ABOUT[t.about]}`, '', `From: ${t.name} <${t.email}>`, t.business ? `Business: ${t.business}` : null, t.phone ? `Phone: ${t.phone}` : null, `Sent from: ${t.page || 'the contact page'}`, '', t.message, '', 'Reply to this email to answer them. Every ticket: https://abesden.com/admin'].filter((x) => x != null);
+        try { await sendMail(env, { to: to || env.CLAIMS_TO, subject: `[Abe’s Den #${no}] ${ABOUT[t.about]}: ${t.name}`, text: lines.join('\n'), replyTo: t.email }); mailed.team = true; } catch {}
+        try { await sendMail(env, { to: t.email, subject: `We got your message (Abe’s Den #${no})`, text: `Hi ${t.name},\n\nThanks for writing to Abe’s Den. A person will answer you by email, usually within a day. Your ticket number is #${no}.\n\nWhat you sent:\n\n${t.message}\n\nAbe’s Den · https://abesden.com` }); mailed.copy = true; } catch {}
+        await lobby.fetch('https://lobby/ticket-set', { method: 'POST', body: JSON.stringify({ no, mailed }) });
+      }
+      return json({ ok: true, no });
+    }
+
     if (path.startsWith('/api/admin/') && !(await isAdmin())) return json({ error: 'Not allowed' }, 403);
+    if (path === '/api/admin/tickets') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/tickets');
+    if (path === '/api/admin/ticket' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      const out = { no: Number(b.no) || 0 };
+      if (['new', 'open', 'done'].includes(b.status)) out.status = b.status;
+      if (typeof b.note === 'string' && b.note.trim()) out.note = b.note.trim().slice(0, 2000);
+      return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/ticket-set', { method: 'POST', body: JSON.stringify(out) });
+    }
+    if (path === '/api/admin/contact-to' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      const to = String(b.to || '').trim().toLowerCase();
+      if (to && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(to)) return json({ error: 'That is not an email address' }, 400);
+      return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/contact-to', { method: 'POST', body: JSON.stringify({ to }) });
+    }
 
     if (path === '/api/admin/admin-flag' && request.method === 'POST') {
       return env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/admin-flag', { method: 'POST', body: await request.text() });
@@ -287,6 +325,34 @@ export class Lobby extends DurableObject {
       await this.ctx.storage.put('v:' + slug, v);
       return json({ ok: true });
     }
+    // ----- contact tickets -----
+    if (url.pathname === '/ticket-add') {
+      const t = await request.json();
+      const no = ((await this.ctx.storage.get('tseq')) || 100) + 1;
+      await this.ctx.storage.put({ tseq: no, ['tk:' + String(no).padStart(7, '0')]: { ...t, no, at: Date.now(), status: 'new', notes: [] } });
+      return json({ no, to: (await this.ctx.storage.get('contactTo')) || null });
+    }
+    if (url.pathname === '/ticket-set') {
+      const b = await request.json();
+      const key = 'tk:' + String(b.no).padStart(7, '0');
+      const t = await this.ctx.storage.get(key);
+      if (!t) return json({ error: 'No such ticket' }, 404);
+      if (b.status) t.status = b.status;
+      if (b.note) t.notes = [...(t.notes || []), { at: Date.now(), text: b.note }].slice(-50);
+      if (b.mailed) t.mailed = b.mailed;
+      t.updated = Date.now();
+      await this.ctx.storage.put(key, t);
+      return json({ ok: true, ticket: t });
+    }
+    if (url.pathname === '/tickets') {
+      const list = [...(await this.ctx.storage.list({ prefix: 'tk:', reverse: true, limit: 300 })).values()];
+      return json({ tickets: list, contactTo: (await this.ctx.storage.get('contactTo')) || null });
+    }
+    if (url.pathname === '/contact-to') {
+      const { to } = await request.json();
+      if (to) await this.ctx.storage.put('contactTo', to); else await this.ctx.storage.delete('contactTo');
+      return json({ ok: true, contactTo: to || null });
+    }
     // ----- a bar's night report -----
     if (url.pathname === '/venue-key') { // a new private link; the old one stops working
       const { slug } = await request.json();
@@ -350,6 +416,18 @@ export class Lobby extends DurableObject {
       .sort((a, b) => b.players - a.players || b.at - a.at).slice(0, 100);
     return json({ tables: list });
   }
+}
+
+// A contact-form message, cleaned. `about` picks the subject line.
+export const ABOUT = { bar: 'A bar or venue', sponsor: 'Sponsoring a game', team: 'A team or company game', player: 'Help with playing', other: 'Something else' };
+export function cleanTicket(b) {
+  const str = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
+  const t = { name: str(b.name, 80), email: str(b.email, 120).toLowerCase(), phone: str(b.phone, 30), business: str(b.business, 120),
+    about: ABOUT[b.about] ? b.about : 'other', message: str(b.message, 5000), page: str(b.page, 200) };
+  if (!t.name) return { error: 'Please add your name.' };
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(t.email)) return { error: 'Please check your email address: we answer by email.' };
+  if (t.message.length < 5) return { error: 'Please write a short message.' };
+  return t;
 }
 
 // What a venue's TV shows: a game being played; else one that ended in the last 3 hours (the winner stays up);

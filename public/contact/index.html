@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contact · Abe’s Den</title>
+<meta name="description" content="Questions about a bar night, sponsoring a game, a team game or playing? Write to a person at Abe’s Den.">
+
+<meta property="og:title" content="Contact · Abe’s Den"><meta property="og:description" content="Questions about a bar night, sponsoring a game, a team game or playing? Write to a person at Abe’s Den.">
+<meta property="og:image" content="https://abesden.com/og-site.png?v=1"><link rel="canonical" href="https://abesden.com/contact/"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="/site.css?v=mxgr4hvk">
+</head><body>
+<header class="nav"><a class="logo" href="/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
+  <nav><a href="/" class="">Home</a><a href="/friends/" class="">Game night</a><a href="/teams/" class="">For teams</a><a href="/bars/" class="">For bars</a><a href="/sponsors/" class="">Sponsors</a><a href="/fair" class="">Fair shuffle</a><a href="/contact/" class="on">Contact</a></nav>
+  <a class="btn play" href="/play">Play free</a></header>
+<main>
+<section class="contact">
+  <div class="ct-copy"><span class="pill">Talk to a person</span><h1>Say <span class="accent">hello.</span></h1>
+    <p class="lead">A bar night, a sponsor prize, a team game, or help at the table. A person reads every message and answers by email, usually within a day.</p>
+    <ul class="ticks"><li><b>You get a ticket number</b> and a copy of your message by email.</li><li><b>Bars and sponsors:</b> the pilot is free. Tell us your town and the night you have in mind.</li></ul></div>
+  <form class="ct-form" id="cf" novalidate>
+    <label>What is it about?<select name="about">
+      <option value="bar">A bar or venue</option><option value="sponsor">Sponsoring a game</option><option value="team">A team or company game</option>
+      <option value="player">Help with playing</option><option value="other">Something else</option></select></label>
+    <div class="ct-two"><label>Your name<input name="name" maxlength="80" autocomplete="name" required></label>
+      <label>Email<input name="email" type="email" maxlength="120" autocomplete="email" required></label></div>
+    <div class="ct-two"><label><span>Business <small>(if any)</small></span><input name="business" maxlength="120" autocomplete="organization"></label>
+      <label><span>Phone <small>(optional)</small></span><input name="phone" type="tel" maxlength="30" autocomplete="tel"></label></div>
+    <label>Message<textarea name="message" rows="6" maxlength="5000" required></textarea></label>
+    <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+    <p class="ct-err" id="cerr" hidden></p>
+    <button class="btn big primary" type="submit">Send message</button>
+  </form>
+  <div class="ct-done" id="cdone" hidden><h2>Got it.</h2><p>Your ticket is <b id="cno"></b>. We emailed you a copy, and a person will answer soon.</p><a class="btn ghost" href="/">Back to the home page</a></div>
+</section></main>
+<footer class="foot"><div><b>Abe’s Den</b> · Texas Hold’em with play chips only. No money, ever: no buy-ins, no chip sales, no cash prizes from players.</div>
+  <div><a href="/contact/">Contact us</a> · <a href="/terms">Terms</a> · <a href="/fair">Fair shuffle</a> · <a href="/verify">Check a hand</a> · A <a href="https://webpros.net">Web Pros</a> product</div></footer>
+<script>
+const f = document.getElementById('cf');
+const q = new URLSearchParams(location.search);
+if (q.get('about') && f.about.querySelector('option[value="' + q.get('about') + '"]')) f.about.value = q.get('about');
+f.onsubmit = async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('cerr'), btn = f.querySelector('button');
+  const body = Object.fromEntries(new FormData(f)); body.page = document.referrer || location.href;
+  btn.disabled = true; btn.textContent = 'Sending…'; err.hidden = true;
+  try {
+    const r = await fetch('/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Could not send. Please try again.');
+    f.hidden = true; document.getElementById('cno').textContent = '#' + j.no; document.getElementById('cdone').hidden = false;
+  } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Send message'; }
+};
+</script>
+</body></html>

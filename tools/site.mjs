@@ -111,7 +111,7 @@ function laptopTeam() {
 }
 
 // ---------- shared chrome ----------
-const NAV = [['/', 'Home'], ['/friends/', 'Game night'], ['/teams/', 'For teams'], ['/bars/', 'For bars'], ['/sponsors/', 'Sponsors'], ['/fair', 'Fair shuffle']];
+const NAV = [['/', 'Home'], ['/friends/', 'Game night'], ['/teams/', 'For teams'], ['/bars/', 'For bars'], ['/sponsors/', 'Sponsors'], ['/fair', 'Fair shuffle'], ['/contact/', 'Contact']];
 function page({ path, title, desc, body, script = '', head = '' }) {
   return `<!DOCTYPE html>
 <html lang="en"><head>
@@ -131,7 +131,7 @@ ${head}</head><body>
   <a class="btn play" href="/play">Play free</a></header>
 <main>${body}</main>
 <footer class="foot"><div><b>Abe’s Den</b> · Texas Hold’em with play chips only. No money, ever: no buy-ins, no chip sales, no cash prizes from players.</div>
-  <div><a href="/terms">Terms</a> · <a href="/fair">Fair shuffle</a> · <a href="/verify">Check a hand</a> · A <a href="https://webpros.net">Web Pros</a> product</div></footer>
+  <div><a href="/contact/">Contact us</a> · <a href="/terms">Terms</a> · <a href="/fair">Fair shuffle</a> · <a href="/verify">Check a hand</a> · A <a href="https://webpros.net">Web Pros</a> product</div></footer>
 ${script}
 </body></html>`;
 }
@@ -235,7 +235,7 @@ const bars = page({
 </section>
 <section class="price" id="pilot">
   <div><h2>Free pilot for the first bars.</h2><p>Six weeks, one night a week, set up for you. We count players and return visits, you type in how the night’s sales compared, and <a href="/report/sample">the report</a> keeps score. Then we set a fair monthly price together.</p></div>
-  <a class="btn big primary" href="mailto:hello@webpros.net?subject=Abe%E2%80%99s%20Den%20bar%20pilot">Ask about the pilot</a>
+  <a class="btn big primary" href="/contact/?about=bar">Ask about the pilot</a>
 </section>
 <p class="legal">Free to enter, no purchase necessary. Play chips only: Abe’s Den is not gambling. Prizes come only from a sponsor, under official rules for each game.</p>`,
   script: `<script type="module">
@@ -294,7 +294,7 @@ const teams = page({
 </section>
 <section class="price" id="pilot">
   <div><h2>Free for the first teams.</h2><p>Tell us your company and a day. We set up the game and the email lock, and you post the link. After the pilot, a simple price per event.</p></div>
-  <a class="btn big primary" href="mailto:hello@webpros.net?subject=Abe%E2%80%99s%20Den%20team%20game">Set up a team game</a>
+  <a class="btn big primary" href="/contact/?about=team">Set up a team game</a>
 </section>
 <p class="legal">Play chips only: Abe’s Den is not gambling. Prizes come from the company, never from players. A prize an employer gives an employee may count as pay; your HR or payroll team will know how to handle it.</p>`,
 });
@@ -332,9 +332,52 @@ const sponsors = page({
 </section>
 <section class="price" id="ask">
   <div><h2>Sponsors wanted.</h2><p>Tell us your business, your area and the kind of game you want. During the pilot there is no fee to sponsor: you provide the prize, we do the rest.</p></div>
-  <a class="btn big primary" href="mailto:hello@webpros.net?subject=Sponsoring%20an%20Abe%E2%80%99s%20Den%20game">Sponsor a game</a>
+  <a class="btn big primary" href="/contact/?about=sponsor">Sponsor a game</a>
 </section>
 <p class="legal">Every sponsored game is free to enter with no purchase necessary, and runs under official rules. Play chips only: Abe’s Den is not gambling. Winners must be 18 or older; some states are excluded where the rules require it.</p>`,
+});
+
+// ---------- contact: every message becomes a ticket (kept in /admin) and is emailed on ----------
+const contact = page({
+  path: '/contact/', title: 'Contact · Abe’s Den',
+  desc: 'Questions about a bar night, sponsoring a game, a team game or playing? Write to a person at Abe’s Den.',
+  body: `
+<section class="contact">
+  <div class="ct-copy"><span class="pill">Talk to a person</span><h1>Say <span class="accent">hello.</span></h1>
+    <p class="lead">A bar night, a sponsor prize, a team game, or help at the table. A person reads every message and answers by email, usually within a day.</p>
+    <ul class="ticks"><li><b>You get a ticket number</b> and a copy of your message by email.</li><li><b>Bars and sponsors:</b> the pilot is free. Tell us your town and the night you have in mind.</li></ul></div>
+  <form class="ct-form" id="cf" novalidate>
+    <label>What is it about?<select name="about">
+      <option value="bar">A bar or venue</option><option value="sponsor">Sponsoring a game</option><option value="team">A team or company game</option>
+      <option value="player">Help with playing</option><option value="other">Something else</option></select></label>
+    <div class="ct-two"><label>Your name<input name="name" maxlength="80" autocomplete="name" required></label>
+      <label>Email<input name="email" type="email" maxlength="120" autocomplete="email" required></label></div>
+    <div class="ct-two"><label><span>Business <small>(if any)</small></span><input name="business" maxlength="120" autocomplete="organization"></label>
+      <label><span>Phone <small>(optional)</small></span><input name="phone" type="tel" maxlength="30" autocomplete="tel"></label></div>
+    <label>Message<textarea name="message" rows="6" maxlength="5000" required></textarea></label>
+    <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+    <p class="ct-err" id="cerr" hidden></p>
+    <button class="btn big primary" type="submit">Send message</button>
+  </form>
+  <div class="ct-done" id="cdone" hidden><h2>Got it.</h2><p>Your ticket is <b id="cno"></b>. We emailed you a copy, and a person will answer soon.</p><a class="btn ghost" href="/">Back to the home page</a></div>
+</section>`,
+  script: `<script>
+const f = document.getElementById('cf');
+const q = new URLSearchParams(location.search);
+if (q.get('about') && f.about.querySelector('option[value="' + q.get('about') + '"]')) f.about.value = q.get('about');
+f.onsubmit = async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('cerr'), btn = f.querySelector('button');
+  const body = Object.fromEntries(new FormData(f)); body.page = document.referrer || location.href;
+  btn.disabled = true; btn.textContent = 'Sending…'; err.hidden = true;
+  try {
+    const r = await fetch('/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Could not send. Please try again.');
+    f.hidden = true; document.getElementById('cno').textContent = '#' + j.no; document.getElementById('cdone').hidden = false;
+  } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Send message'; }
+};
+</script>`,
 });
 
 // ---------- the plain pages (shuffle explainer, checker, terms, official rules): same header and footer ----------
@@ -368,9 +411,9 @@ for (const [file, html] of docs) writeFileSync(PUB + file + '.html', html);
 // Old address: /welcome/ was the home page until 12-09.
 mkdirSync(PUB + 'welcome', { recursive: true });
 writeFileSync(PUB + 'welcome/index.html', '<!DOCTYPE html><meta charset="utf-8"><link rel="canonical" href="https://abesden.com/"><meta http-equiv="refresh" content="0; url=/"><script>location.replace(\'/\' + location.hash)</script><a href="/">Abe’s Den</a>');
-for (const [dir, html] of [['friends', friends], ['teams', teams], ['bars', bars], ['sponsors', sponsors]]) {
+for (const [dir, html] of [['contact', contact], ['friends', friends], ['teams', teams], ['bars', bars], ['sponsors', sponsors]]) {
   mkdirSync(PUB + dir, { recursive: true });
   writeFileSync(PUB + dir + '/index.html', html);
 }
-writeFileSync(PUB + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'friends/', 'teams/', 'bars/', 'sponsors/', 'fair'].map((p) => `  <url><loc>https://abesden.com/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
-console.log('site: home, friends, teams, bars, sponsors, fair, verify, terms, rules, share, sitemap');
+writeFileSync(PUB + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'contact/', 'friends/', 'teams/', 'bars/', 'sponsors/', 'fair'].map((p) => `  <url><loc>https://abesden.com/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+console.log('site: home, contact, friends, teams, bars, sponsors, fair, verify, terms, rules, share, sitemap');

@@ -27,6 +27,13 @@
   .adm table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
   .adm table.t td, .adm table.t th { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: top; }
   .adm .detail { grid-column: 1 / -1; background: var(--bg, #f2f3f5); border-radius: 10px; padding: 10px; }
+  .tk { border-top: 1px solid var(--line); padding: 12px 0; } .tk:first-of-type { border-top: 0; }
+  .tk summary { display: flex; gap: 10px; align-items: baseline; cursor: pointer; list-style: none; } .tk summary::-webkit-details-marker { display: none; }
+  .tk summary b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .tk .msg { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 14.5px; }
+  .tk .note { font-size: 13.5px; color: var(--ink-2); margin: 4px 0; }
+  .tk .tacts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; } .tk .tacts input { flex: 1; min-width: 180px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; } .tabs button.on { background: var(--ink); color: #fff; }
   @media (max-width: 560px) { .adm form.spf { grid-template-columns: 1fr; } }
   @media (max-width: 560px) { .adm .stats { grid-template-columns: repeat(3, 1fr); } .adm .grow { grid-template-columns: 1fr; } }
 </style>
@@ -37,6 +44,7 @@
     <div class="brand" style="margin:0"><a href="/play" style="text-decoration:none;color:inherit;display:flex;gap:10px;align-items:center"><img class="mark" src="/icons/icon.svg" alt="">Admin</a></div>
     <button class="btn small" id="refresh">Refresh</button>
   </div>
+  <div id="tickets"></div>
   <div id="out"><div class="card-panel">Loading…</div></div>
 </div>
 <script type="module">
@@ -225,7 +233,50 @@ $('#out').addEventListener('click', (e) => {
     setTimeout(load, 1500);
   };
 });
-$('#refresh').onclick = load;
+$('#refresh').onclick = () => { load(); loadTickets(); };
+// Contact tickets: every message from abesden.com/contact/, also emailed to the address below.
+const TK = { show: 'open', list: [], to: null };
+const ABOUT = { bar: 'Bar', sponsor: 'Sponsor', team: 'Team', player: 'Player', other: 'Other' };
+async function loadTickets() {
+  const r = await fetch('/api/admin/tickets', { headers: AH() });
+  if (!r.ok) return;
+  const j = await r.json(); TK.list = j.tickets; TK.to = j.contactTo; drawTickets();
+}
+function drawTickets() {
+  const open = TK.list.filter((t) => t.status !== 'done');
+  const shown = TK.show === 'open' ? open : TK.list.filter((t) => t.status === 'done');
+  const pill = (t) => t.status === 'new' ? '<span class="pill red">new</span>' : t.status === 'open' ? '<span class="pill amber">open</span>' : '<span class="pill green">done</span>';
+  $('#tickets').innerHTML = `<div class="card-panel"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Messages${open.length ? ` (${open.length} open)` : ''}</h2>
+    <span class="small muted">Emailed to <b>${esc(TK.to || 'the default address')}</b> <button class="btn small ghost" id="tkto">Change</button></span></div>
+    <div class="tabs" style="margin-top:10px"><button class="btn small ${TK.show === 'open' ? 'on' : 'ghost'}" data-tkshow="open">Open</button><button class="btn small ${TK.show === 'done' ? 'on' : 'ghost'}" data-tkshow="done">Done</button></div>
+    ${shown.map((t) => `<details class="tk" data-no="${t.no}" ${t.status === 'new' ? 'open' : ''}><summary>${pill(t)}<b>#${t.no} ${esc(t.name)}${t.business ? ` · ${esc(t.business)}` : ''}</b><span class="small muted">${ABOUT[t.about] || ''} · ${ago(Date.now() - t.at)}</span></summary>
+      <div class="small muted">${esc(t.email)}${t.phone ? ` · ${esc(t.phone)}` : ''}${t.mailed ? ` · ${t.mailed.team ? 'emailed to you' : '<b style="color:var(--danger)">email to you failed</b>'}, ${t.mailed.copy ? 'copy sent to them' : 'no copy sent'}` : ''}</div>
+      <div class="msg">${esc(t.message)}</div>
+      ${(t.notes || []).map((n) => `<div class="note">${new Date(n.at).toLocaleString()}: ${esc(n.text)}</div>`).join('')}
+      <div class="tacts"><a class="btn small primary" href="mailto:${encodeURIComponent(t.email)}?subject=${encodeURIComponent(`Re: Abe’s Den #${t.no}`)}">Reply by email</a>
+        <input class="input" placeholder="Add a note (only you see it)" maxlength="2000"><button class="btn small ghost" data-tknote>Save note</button>
+        ${t.status === 'done' ? '<button class="btn small ghost" data-tkstatus="open">Reopen</button>' : `${t.status === 'new' ? '<button class="btn small ghost" data-tkstatus="open">Seen</button>' : ''}<button class="btn small" data-tkstatus="done">Done</button>`}</div></details>`).join('') || `<div class="empty">${TK.show === 'open' ? 'No open messages.' : 'Nothing marked done yet.'}</div>`}</div>`;
+}
+$('#tickets').addEventListener('click', async (e) => {
+  const sh = e.target.closest('[data-tkshow]'); if (sh) { TK.show = sh.dataset.tkshow; return drawTickets(); }
+  if (e.target.id === 'tkto') {
+    const to = prompt('Send contact messages to which email address? (Empty = the default)', TK.to || '');
+    if (to == null) return;
+    const r = await fetch('/api/admin/contact-to', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify({ to }) });
+    if (!r.ok) return alert((await r.json().catch(() => ({}))).error || 'Could not save');
+    return loadTickets();
+  }
+  const box = e.target.closest('.tk'); if (!box) return;
+  const st = e.target.closest('[data-tkstatus]'), nt = e.target.closest('[data-tknote]');
+  if (!st && !nt) return;
+  const body = { no: Number(box.dataset.no) };
+  if (st) body.status = st.dataset.tkstatus;
+  if (nt) { body.note = box.querySelector('.tacts input').value; if (!body.note.trim()) return; }
+  const r = await fetch('/api/admin/ticket', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify(body) });
+  if (r.ok) loadTickets(); else alert('Could not save');
+});
+loadTickets();
+
 load();
 setInterval(() => { if (!document.hidden && !document.querySelector('#spformwrap form') && !document.querySelector('.detail:not([hidden])')) load(); }, 30000); // only while the admin page is open and visible
 </script>

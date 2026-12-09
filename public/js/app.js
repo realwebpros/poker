@@ -306,16 +306,17 @@ function renderHome() {
       <div class="hhero-top"><a class="hlogo" href="/"><img src="/logo.svg" alt="">Abe’s Den</a>
         <span class="hacct" id="acct"><button class="linkbtn" id="myacct" title="${esc(member()?.email || '')}">${icon('user')} Your account</button>${member()?.admin ? '<a class="linkbtn" href="/admin">Admin</a>' : ''}</span></div>
       <h1>Pull up<br>a chair${getName() ? `, <em>${esc(getName())}</em>` : ''}.</h1>
-      <label class="hname">Your name at the table <input id="name" maxlength="20" placeholder="e.g. Scott" value="${esc(getName())}" autocomplete="nickname"></label>
+      <div class="hname">${getName() ? `<span class="hn-show">Playing as <b>${esc(getName())}</b><button class="hbtn" id="nameedit">Change name</button></span>` : '<span class="hn-lab">Pick the name others see at the table</span>'}
+        <form class="hn-edit" id="nameform" ${getName() ? 'hidden' : ''}><input id="name" maxlength="20" placeholder="e.g. Scott" value="${esc(getName())}" autocomplete="nickname"><button class="hbtn solid" type="submit">Save</button></form></div>
       <div class="hfan" aria-hidden="true"><span class="hk f1"><i>A</i><b>♠&#xFE0E;</b></span><span class="hk red f2"><i>K</i><b>♥&#xFE0E;</b></span><span class="hk red f3"><i>A</i><b>♦&#xFE0E;</b></span></div>
     </div>
 
     <div id="sitgo"></div>
+    <p class="hwarm">New to Hold’em, or want to warm up? <button class="linkbtn" id="practice">${icon('bot')} Practice against bots</button></p>
     <div class="htiles">
-      ${member()?.admin ? `<button class="htile red" id="new"><span class="hnum">${icon('plus')}</span><b>New table</b><small>Cash game or tournament. Text the code to your crew.</small></button>` : ''}
+      ${member()?.admin ? `<button class="htile red" id="new"><span class="hnum">${icon('plus')}</span><b>New table</b><small>Admin only. Cash game or tournament.</small></button>` : ''}
       <form class="htile gold" id="joinform"><span class="hnum">${icon('users')}</span><b>Join with a code</b>
         <span class="hjoin"><input class="code-input" id="code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn primary" type="submit">Join</button></span></form>
-      <button class="htile green" id="practice"><span class="hnum">${icon('bot')}</span><b>Practice against bots</b><small>A private table, three house bots, right now.</small></button>
     </div>
     <div id="sponsored"></div>
     <div id="ranks"></div>
@@ -328,7 +329,7 @@ function renderHome() {
     </div>
 
     <div class="card-panel">
-      <h2 class="row">${icon('globe')} Public tables</h2>
+      <h2 class="row">${icon('globe')} Being played now</h2>
       <div id="lobby"><div class="empty">Looking…</div></div>
     </div>
 
@@ -343,7 +344,13 @@ function renderHome() {
   pruneRecent();
   refreshMember().then((m) => { if (!m || !m.complete) route(); });
   const nameEl = app.querySelector('#name');
-  nameEl.addEventListener('change', () => setName(nameEl.value));
+  const ne = app.querySelector('#nameedit');
+  if (ne) ne.onclick = () => { app.querySelector('.hn-show').hidden = true; app.querySelector('#nameform').hidden = false; nameEl.focus(); nameEl.select(); };
+  app.querySelector('#nameform').onsubmit = (e) => {
+    e.preventDefault();
+    if (!nameEl.value.trim()) return toast('Type a name first');
+    setName(nameEl.value); toast('Saved'); renderHome();
+  };
   const nb = app.querySelector('#new'); if (nb) nb.onclick = () => { setName(nameEl.value); newTableSheet(); };
   app.querySelector('#practice').onclick = async (e) => {
     setName(nameEl.value);
@@ -393,7 +400,7 @@ function renderHome() {
       <a class="list-item" href="/${t.mode === 'mtt' ? 'm' : 't'}/${t.id}" data-link><span><b>${esc(t.name)}</b><br>
       <span class="small muted">${t.mode === 'mtt' ? 'Multi-table tournament · sign-ups open' : t.mode === 'tourney' ? (t.status === 'waiting' ? 'Tournament' : 'Tournament · playing now, tap to watch') : 'Cash game'} · blinds ${t.sb}/${t.bb}</span></span>
       <span class="pill ${t.players < t.maxSeats ? 'green' : ''}">${icon('users')} ${t.players}${t.mode === 'mtt' ? ' in' : `/${t.maxSeats}`}</span></a>`).join('')
-      : '<div class="empty">No public tables right now. Make one and switch on "List it publicly".</div>';
+      : '<div class="empty">No games going right now. Take a seat in a tournament above and get one started.</div>';
     el.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
   }).catch(() => { const el = app.querySelector('#lobby'); if (el) el.innerHTML = '<div class="empty">Could not load public tables.</div>'; });
   loadRanks(UI.rankPeriod || 'month');

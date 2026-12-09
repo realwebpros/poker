@@ -655,8 +655,17 @@ body.tvmode { background: #0f2a20; overflow: hidden; cursor: none; }
 .hhero h1 { position: relative; z-index: 1; font: 900 clamp(44px, 12vw, 72px)/.92 'Inter Tight', Inter, sans-serif; letter-spacing: -.045em; margin: 0 0 14px; max-width: 70%; }
 .hhero h1 em { font-style: normal; color: #f4d58d; }
 .hhero p { position: relative; z-index: 1; margin: 0; max-width: 62%; color: rgba(255,255,255,.85); font-size: 16px; }
-.hname { position: relative; z-index: 1; display: inline-flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: rgba(255,255,255,.75); }
-.hname input { width: 200px; max-width: 52vw; border: 0; border-radius: 12px; padding: 10px 12px; font: 700 17px Inter, sans-serif; color: #16130f; background: #fbf7ee; text-transform: none; letter-spacing: 0; }
+.hname { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; max-width: 64%; }
+.hn-show { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 16px; color: rgba(255,255,255,.85); }
+.hn-show b { color: #fff; font-size: 18px; }
+.hn-lab { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: rgba(255,255,255,.8); }
+.hn-edit { display: flex; gap: 8px; }
+.hn-edit input { width: 190px; max-width: 42vw; border: 0; border-radius: 12px; padding: 10px 12px; font: 700 17px Inter, sans-serif; color: #16130f; background: #fbf7ee; }
+.hbtn { border: 1.5px solid rgba(244,213,141,.7); background: transparent; color: #f4d58d; border-radius: 999px; padding: 6px 14px; font: 700 14px Inter, sans-serif; cursor: pointer; }
+.hbtn.solid { background: #f4d58d; color: #16130f; border-color: #f4d58d; padding: 8px 18px; font-size: 15px; }
+.hwarm { margin: -2px 4px 14px; color: var(--ink-2); font-size: 14.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.hwarm .linkbtn { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.hwarm .linkbtn svg { width: 16px; height: 16px; }
 .hfan { position: absolute; right: 4%; bottom: 14px; width: 150px; height: 150px; z-index: 0; }
 .hk { position: absolute; bottom: 0; left: 40px; width: 66px; height: 94px; border-radius: 9px; background: linear-gradient(180deg, #fffdf6, #f4ecd8); color: #16130f; box-shadow: 0 8px 20px rgba(0,0,0,.35); transform-origin: 50% 120%; }
 .hk i { position: absolute; left: 7px; top: 5px; font: 900 26px/1 'Inter Tight', Inter, sans-serif; font-style: normal; }

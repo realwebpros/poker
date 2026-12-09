@@ -178,3 +178,11 @@ picker. Before this the TV only showed the brand when there was no sponsor. Shot
   outlast; wins; top-3 at tables of 4+; played. All-time and per UTC month, keyed by member email (`rk:email`), shown by
   table name only. `GET /api/rankings?period=month|all` (+ `x-pid` for "you"). Home: "Tournaments, open now" cards and a
   Rankings card. Test: `node test/house.mjs` (local).
+
+## 2026-12-09: name box, live-video section, /play home tidy
+- Home name: "Playing as Scott · Change name" -> an input with a Save button (before: a bare input with no button,
+  read as part of what was below it). First-timers see the input + Save straight away.
+- "Practice against bots" is a small link under the open tournaments, not a big tile. "New table" (admins only) says so.
+  "Public tables" is now "Being played now"; when nothing is going it points to the tournaments above.
+- Marketing: "See their faces. Hear the trash talk." section (`facesSection` in site.mjs: a drawn video wall, LIVE,
+  the turn face big, a Talk wave, Hold to talk) on the home page and Game night; hero pill says "live video with friends".

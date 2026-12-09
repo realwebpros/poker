@@ -234,3 +234,31 @@ body.sharecard { margin: 0; width: 1200px; height: 630px; overflow: hidden; back
 .ct-done h2 { color: var(--felt); } .ct-done p { font-size: 19px; margin: 0; } .ct-done .btn { justify-self: start; }
 @media (max-width: 860px) { .contact { grid-template-columns: 1fr; } .ct-two { grid-template-columns: 1fr; } }
 [hidden] { display: none !important; }
+
+/* live video section */
+.faces { display: grid; grid-template-columns: 1fr 1.05fr; gap: clamp(28px, 5vw, 72px); align-items: center; }
+.faces .lead { font-size: clamp(18px, 1.6vw, 21px); color: var(--ink-2); margin: 22px 0; }
+.faces .ticks { margin-bottom: 26px; }
+.fc-art { position: relative; background: radial-gradient(120% 100% at 80% 0%, #23825a 0, #1d6b4a 45%, #134d35 100%); border-radius: 30px; padding: 22px; box-shadow: 0 30px 70px rgba(19,77,53,.3); }
+.fc-art .face { display: block; width: 100%; height: 100%; }
+.fc-big { position: relative; aspect-ratio: 16 / 11; border-radius: 22px; overflow: hidden; box-shadow: 0 0 0 4px #f4d58d, 0 0 40px rgba(244,213,141,.45); }
+.fc-big .face { object-fit: cover; }
+.fc-live { position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 6px; background: rgba(0,0,0,.55); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .08em; border-radius: 8px; padding: 5px 10px; }
+.fc-live i { width: 9px; height: 9px; border-radius: 50%; background: #ff3b30; animation: fcpulse 1.4s infinite; }
+@keyframes fcpulse { 50% { opacity: .3; } }
+.fc-name { position: absolute; left: 10px; bottom: 10px; background: rgba(0,0,0,.6); color: #fff; font-weight: 700; font-size: 14px; border-radius: 8px; padding: 4px 10px; }
+.fc-big .fc-name { font-size: 18px; left: 14px; bottom: 14px; }
+.fc-think { position: absolute; right: 14px; bottom: 14px; background: #f4d58d; color: #16130f; font-weight: 800; font-size: 14px; border-radius: 8px; padding: 5px 10px; }
+.fc-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+.fc-tile { position: relative; aspect-ratio: 1; border-radius: 16px; overflow: hidden; }
+.fc-tile .fc-name { font-size: 12px; left: 6px; bottom: 6px; padding: 2px 7px; }
+.fc-tile.talk { box-shadow: 0 0 0 3px #7ee0a6; }
+.fc-tile.me { opacity: .75; }
+.fc-wave { position: absolute; top: 8px; right: 8px; display: flex; gap: 3px; align-items: flex-end; height: 16px; }
+.fc-wave i { width: 4px; background: #7ee0a6; border-radius: 2px; animation: fcwave .9s infinite ease-in-out; }
+.fc-wave i:nth-child(1) { height: 6px; } .fc-wave i:nth-child(2) { height: 14px; animation-delay: .15s; } .fc-wave i:nth-child(3) { height: 10px; animation-delay: .3s; } .fc-wave i:nth-child(4) { height: 5px; animation-delay: .45s; }
+@keyframes fcwave { 50% { transform: scaleY(.4); } }
+.fc-bubble { position: absolute; left: -18px; top: 16%; background: #fff; color: #16130f; font-weight: 800; font-size: 17px; border-radius: 18px 18px 18px 4px; padding: 12px 16px; box-shadow: 0 14px 30px rgba(0,0,0,.22); transform: rotate(-3deg); }
+.fc-bubble small { display: block; font-weight: 600; font-size: 12px; color: #5b554c; }
+.fc-talk { position: absolute; right: -14px; bottom: -18px; display: flex; align-items: center; gap: 8px; background: #a32638; color: #fff; font-weight: 800; font-size: 16px; border-radius: 999px; padding: 12px 20px; box-shadow: 0 12px 26px rgba(163,38,56,.4); }
+@media (max-width: 900px) { .faces { grid-template-columns: 1fr; } .fc-bubble { left: 8px; } .fc-talk { right: 8px; } }

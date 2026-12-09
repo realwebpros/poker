@@ -53,16 +53,16 @@ function phoneTable(extra = '') {
 }
 
 // Live video at the table: a wall of friends' faces, whoever's turn it is big, someone talking.
-const facesSection = `<section class="faces" id="faces">
+const facesSection = (o = {}) => `<section class="faces" id="faces">
   <div class="fc-copy"><span class="pill">Live video, built in</span>
-    <h2>See their faces.<br><span class="accent">Hear the trash talk.</span></h2>
-    <p class="lead">Turn on your camera and everyone at the table sees you, right in the browser: no app, no meeting link, no extra account. Whoever’s turn it is shows up big, so you can watch them sweat.</p>
+    <h2>${o.h2 || 'See their faces.<br><span class="accent">Hear the trash talk.</span>'}</h2>
+    <p class="lead">${o.lead || 'Turn on your camera and everyone at the table sees you, right in the browser: no app, no meeting link, no extra account. Whoever’s turn it is shows up big, so you can watch them sweat.'}</p>
     <ul class="ticks">
       <li><b>You choose when you’re seen:</b> only on your turn, the whole time you’re in the hand, or always.</li>
       <li><b>Hold Talk to speak</b>, like a walkie-talkie. Nobody hears your kitchen.</li>
       <li><b>Camera is optional.</b> Play with or without it.</li>
     </ul>
-    <p><a class="btn big primary" href="/play">Try it with friends</a></p></div>
+    <p><a class="btn big primary" href="${o.href || '/play'}">${o.cta || 'Try it with friends'}</a></p></div>
   <div class="fc-art" aria-hidden="true">
     <div class="fc-big">${PEOPLE.maria().replace('class="face"', 'class="face" preserveAspectRatio="xMidYMid slice"')}<span class="fc-live"><i></i>LIVE</span><span class="fc-name">Maria · her turn</span><span class="fc-think">Thinking… 0:14</span></div>
     <div class="fc-row">
@@ -71,7 +71,7 @@ const facesSection = `<section class="faces" id="faces">
       <div class="fc-tile">${PEOPLE.walt()}<span class="fc-name">Walt</span></div>
       <div class="fc-tile me">${PEOPLE.joe()}<span class="fc-name">You</span></div>
     </div>
-    <div class="fc-bubble">“Maria, you’ve got nothing!”<small>Gus, holding Talk</small></div>
+    <div class="fc-bubble">${o.bubble || '“Maria, you’ve got nothing!”'}<small>Gus, holding Talk</small></div>
     <div class="fc-talk"><span>🎙</span>Hold to talk</div>
   </div>
 </section>`;
@@ -174,7 +174,7 @@ const home = page({
   </div>
   <div class="hero-art">${phoneTable()}<div class="fan">${card('A', '♠', 'f1')}${card('A', '♥', 'f2')}${card('A', '♦', 'f3')}</div></div>
 </section>
-${facesSection}
+${facesSection()}
 <section class="doors">
   <a class="door" href="/friends/"><span class="num">1</span><h3>Game night with friends</h3><p>Make a table, text the code, and it starts when everyone sits down. Faces and voices at the table.</p><span class="go">How it works →</span></a>
   <a class="door" href="/bars/"><span class="num">2</span><h3>A busy night at your bar</h3><p>Your TV runs the tournament, players join from their phones, a sponsor puts up the prize.</p><span class="go">For bars →</span></a>
@@ -199,7 +199,7 @@ const friends = page({
   </div>
   <div class="hero-art two">${phoneInvite()}${phoneTable()}</div>
 </section>
-${facesSection}
+${facesSection()}
 <section class="beats">
   <div class="beat"><span class="num">1</span><h3>Make a table, text the code</h3><p>Cash game or tournament, blinds, chips and the clock. Share one link.</p></div>
   <div class="beat"><span class="num">2</span><h3>It starts when they sit</h3><p>Pick “start when 6 sit down” and go get a drink. The first hand deals itself.</p></div>
@@ -295,6 +295,9 @@ const teams = page({
   </div>
   <div class="hero-art wide">${laptopTeam()}</div>
 </section>
+${facesSection({ h2: 'See your team.<br><span class="accent">Hear the banter.</span>',
+  lead: 'Remote, hybrid and office folks at one table, face to face. Cameras run right in the browser: no meeting link, nothing to install. Whoever’s turn it is shows up big, so even the quiet ones get their moment.',
+  bubble: '“Maria, bluffing the boss again?”', cta: 'Set up a team game', href: '/contact/?about=team' })}
 <section class="beats">
   <div class="beat"><span class="num">1</span><h3>We set it up for your company</h3><p>Only people who sign in with your company email can join. Remote, hybrid and office folks at one table.</p></div>
   <div class="beat"><span class="num">2</span><h3>Post one link in team chat</h3><p>It starts by itself when enough people sit down. Nobody has to organize, nobody installs anything.</p></div>

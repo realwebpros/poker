@@ -88,8 +88,30 @@ function barScene() {
   </div>`;
 }
 
+// A laptop at a team game: the table with a ring of coworkers' faces, one big because it's their turn,
+// and a team-chat window in front with the invite.
+function laptopTeam() {
+  const ring = [['ann', 'Priya', 8, 30], ['joe', 'Marcus', 8, 70], ['walt', 'Dave', 92, 30], ['maria', 'Rosa', 92, 70]];
+  return `<div class="laptop"><div class="lid"><div class="lscreen">
+      <div class="lt-top"><b>Friday Hold’em · Northwind Supply</b><span>Only @northwind.com · 7 playing</span></div>
+      <div class="lt-stage"><div class="lt-felt">
+        <div class="lt-board">${card('Q', '♠')}${card('Q', '♦')}${card('5', '♣')}${card('2', '♥')}${slot()}</div>
+        <div class="lt-pot">Pot 1,250</div>
+      </div>
+      ${ring.map(([who, name, x, y]) => `<div class="lt-face" style="left:${x}%;top:${y}%">${PEOPLE[who]()}<span>${name}</span></div>`).join('')}
+      <div class="lt-face big" style="left:50%;top:6%">${PEOPLE.gus()}<span>Tom · his turn</span></div>
+      <div class="lt-pop">Tom raises to 400</div>
+      </div>
+    </div></div><div class="base"></div>
+    <div class="chat"><div class="chat-head"># team-fun</div>
+      <div class="chat-msg"><span class="av">${PEOPLE.maria()}</span><div><b>Rosa</b><p>Poker at 4:30, last hour of the week. It starts when 6 of us sit down 🙂</p><em>abesden.com/m/NW4PKR</em></div></div>
+      <div class="chat-msg"><span class="av">${PEOPLE.joe()}</span><div><b>Marcus</b><p>In from home. Bringing my poker face.</p></div></div>
+    </div>
+  </div>`;
+}
+
 // ---------- shared chrome ----------
-const NAV = [['/welcome/', 'Home'], ['/friends/', 'Game night'], ['/bars/', 'For bars'], ['/fair', 'Fair shuffle']];
+const NAV = [['/welcome/', 'Home'], ['/friends/', 'Game night'], ['/teams/', 'For teams'], ['/bars/', 'For bars'], ['/fair', 'Fair shuffle']];
 function page({ path, title, desc, body, script = '' }) {
   return `<!DOCTYPE html>
 <html lang="en"><head>
@@ -131,7 +153,8 @@ const home = page({
 <section class="doors">
   <a class="door" href="/friends/"><span class="num">1</span><h3>Game night with friends</h3><p>Make a table, text the code, and it starts when everyone sits down. Faces and voices at the table.</p><span class="go">How it works →</span></a>
   <a class="door" href="/bars/"><span class="num">2</span><h3>A busy night at your bar</h3><p>Your TV runs the tournament, players join from their phones, a sponsor puts up the prize.</p><span class="go">For bars →</span></a>
-  <a class="door" href="/fair"><span class="num">3</span><h3>Every shuffle, checked</h3><p>Each hand is locked before the deal and your phone proves it afterwards. No trust needed.</p><span class="go">See how →</span></a>
+  <a class="door" href="/teams/"><span class="num">3</span><h3>Your team, off the clock</h3><p>A private game only your coworkers can join. From their desk or couch, about an hour, faces at the table.</p><span class="go">For teams →</span></a>
+  <a class="door" href="/fair"><span class="num">4</span><h3>Every shuffle, checked</h3><p>Each hand is locked before the deal and your phone proves it afterwards. No trust needed.</p><span class="go">See how →</span></a>
 </section>`,
 });
 
@@ -223,8 +246,51 @@ function calc() {
 </script>`,
 });
 
-for (const [dir, html] of [['welcome', home], ['friends', friends], ['bars', bars]]) {
+const teams = page({
+  path: '/teams/', title: 'For teams · Abe’s Den',
+  desc: 'A private poker game only your coworkers can join. Play from anywhere, about an hour, faces at the table. Play chips only.',
+  body: `
+<section class="hero">
+  <div class="hero-copy">
+    <span class="pill">For teams and companies</span>
+    <h1>Hang out.<br><span class="accent">Off the clock.</span></h1>
+    <p class="lead">A private Hold’em game only your coworkers can join. No venue, no carpool, no late night: they play from their desk or their couch, see each other’s faces, and are done in about an hour.</p>
+    <div class="ctas"><a class="btn big primary" href="#pilot">Set up a team game</a></div>
+  </div>
+  <div class="hero-art wide">${laptopTeam()}</div>
+</section>
+<section class="beats">
+  <div class="beat"><span class="num">1</span><h3>We set it up for your company</h3><p>Only people who sign in with your company email can join. Remote, hybrid and office folks at one table.</p></div>
+  <div class="beat"><span class="num">2</span><h3>Post one link in team chat</h3><p>It starts by itself when enough people sit down. Nobody has to organize, nobody installs anything.</p></div>
+  <div class="beat"><span class="num">3</span><h3>Faces and table talk</h3><p>Whoever’s turn it is shows up big. Hold Talk to rib your manager. New players get plain words for every move.</p></div>
+  <div class="beat"><span class="num">4</span><h3>Bragging rights</h3><p>Standings on the screen, a winner at the end. Put up a prize if you like: a parking spot, lunch, a trophy.</p></div>
+</section>
+<section class="dark">
+  <div><span class="pill ondark">Low commitment, on purpose</span><h2>Easier to say yes to than happy hour</h2></div>
+  <ul class="ticks light">
+    <li><b>No money in the game.</b> Play chips only, nothing to buy, so it is a game, not gambling.</li>
+    <li><b>Short.</b> About an hour, or a come-and-go table over lunch.</li>
+    <li><b>From anywhere.</b> A laptop or a phone. Camera optional.</li>
+    <li><b>Fair for everyone.</b> Every shuffle can be checked, so nobody wonders.</li>
+  </ul>
+</section>
+<section class="sponsor">
+  <div><h2>Customer nights, too</h2><p>Vendors and sales teams: host a poker night for your customers, with your logo on every table and the screen. A friendly hour together does more than another lunch-and-learn.</p></div>
+  <ul class="ticks">
+    <li><b>Invite-only</b>, with your branding.</li>
+    <li><b>Prizes you choose</b>, under official rules we write for each game.</li>
+    <li><b>A list of who came</b> and who asked to hear from you.</li>
+  </ul>
+</section>
+<section class="price" id="pilot">
+  <div><h2>Free for the first teams.</h2><p>Tell us your company and a day. We set up the game and the email lock, and you post the link. After the pilot, a simple price per event.</p></div>
+  <a class="btn big primary" href="mailto:hello@webpros.net?subject=Abe%E2%80%99s%20Den%20team%20game">Set up a team game</a>
+</section>
+<p class="legal">Play chips only: Abe’s Den is not gambling. Prizes come from the company, never from players. A prize an employer gives an employee may count as pay; your HR or payroll team will know how to handle it.</p>`,
+});
+
+for (const [dir, html] of [['welcome', home], ['friends', friends], ['teams', teams], ['bars', bars]]) {
   mkdirSync(PUB + dir, { recursive: true });
   writeFileSync(PUB + dir + '/index.html', html);
 }
-console.log('site: welcome, friends, bars');
+console.log('site: welcome, friends, teams, bars');

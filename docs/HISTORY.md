@@ -105,3 +105,6 @@ Scott asked for a marketing site, "big, bold and beautiful", and how to price th
   signed-out "/" shows /welcome/, a matching share card.
 - Pricing thinking (for Scott, 12-09): bars pay ~$175-200/night for hosted trivia; we need no host, so come in well under.
   Prove it with a free pilot at 2-3 bars (players, return visits + the bar's own sales number), then set the price.
+- 12-09: /teams/ added ("Hang out. Off the clock."): a company-only game (the sponsored tournament's email-domain lock,
+  set up by us from /admin), a drawn laptop with coworkers' faces + a team-chat invite, "Easier to say yes to than happy
+  hour", customer nights for vendors, free for the first teams then a price per event. Nav + home door added.

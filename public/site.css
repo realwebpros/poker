@@ -169,3 +169,28 @@ main > section { padding: clamp(48px, 7vw, 96px) clamp(18px, 5vw, 72px); max-wid
 .foot a { color: var(--ink); }
 .pint { position: absolute; bottom: 14%; width: 7%; aspect-ratio: .55; border-radius: 3px 3px 8px 8px; background: linear-gradient(180deg, #fff8e6 0 14%, #e9a93a 14%, #c97f1c); box-shadow: inset 0 0 0 2px rgba(255,255,255,.5), 0 6px 10px rgba(0,0,0,.35); z-index: 2; }
 .pint.stout { background: linear-gradient(180deg, #f3ead8 0 12%, #2a160c 12%, #120904); }
+
+/* ---------- the laptop (teams) ---------- */
+.laptop { position: relative; width: 100%; max-width: 640px; padding-bottom: 60px; }
+.laptop .lid { background: #1b1b1d; border-radius: 18px 18px 6px 6px; padding: 2.2%; box-shadow: 0 30px 60px rgba(40,25,10,.25); }
+.lscreen { aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; background: #f3f4f6; display: flex; flex-direction: column; font-size: clamp(8px, 1.1vw, 12px); }
+.laptop .base { height: 16px; margin: 0 -5%; background: linear-gradient(180deg, #d9d9dc, #a8a8ad); border-radius: 2px 2px 14px 14px; box-shadow: 0 10px 20px rgba(0,0,0,.2); }
+.lt-top { display: flex; justify-content: space-between; gap: 10px; padding: 1.6% 2.4%; background: #fff; border-bottom: 1px solid #e2e5ea; white-space: nowrap; }
+.lt-top span { color: #0b6343; font-weight: 700; }
+.lt-stage { position: relative; flex: 1; padding: 9% 18% 7%; display: grid; }
+.lt-felt { justify-content: flex-end !important; padding-bottom: 7%; border-radius: 999px; background: radial-gradient(ellipse at 50% 45%, #2f8f66, #1d6b4a 75%); box-shadow: 0 0 0 6px #d8dce2, inset 0 0 30px rgba(0,0,0,.25); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6%; }
+.lt-board { display: flex; gap: 3px; } .lt-board .k { --w: clamp(20px, 3.4vw, 38px); }
+.lt-pot { color: #fff; font-weight: 800; background: rgba(0,0,0,.22); border-radius: 99px; padding: 2px 10px; }
+.lt-face { position: absolute; transform: translate(-50%, -50%); width: 13%; aspect-ratio: 1; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 3px 8px rgba(0,0,0,.25); }
+.lt-face svg { width: 100%; height: 100%; border-radius: 50%; display: block; }
+.lt-face span { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 3px); background: #fff; color: #15181d; font-weight: 700; padding: 1px 7px; border-radius: 99px; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.lt-face.big { width: 19%; top: 21% !important; border: 4px solid var(--gold); box-shadow: 0 0 0 5px rgba(226,173,59,.4), 0 8px 18px rgba(0,0,0,.3); z-index: 2; }
+.lt-face.big span { background: var(--gold); color: #3d2a00; }
+.lt-pop { position: absolute; left: 63%; top: 12%; background: #c97a00; color: #fff; font-weight: 800; padding: 4px 10px; border-radius: 99px; box-shadow: 0 4px 10px rgba(0,0,0,.3); white-space: nowrap; z-index: 3; }
+.chat { position: absolute; right: -6%; bottom: -70px; width: 46%; background: #fff; border-radius: 16px; box-shadow: 0 20px 44px rgba(40,25,10,.28); padding: 12px 14px; font-size: 13px; display: grid; gap: 10px; z-index: 4; }
+.chat-head { font-weight: 800; color: var(--ink-2); border-bottom: 1px solid #eee; padding-bottom: 6px; }
+.chat-msg { display: flex; gap: 9px; } .chat-msg .av { flex: none; width: 30px; height: 30px; border-radius: 8px; overflow: hidden; } .chat-msg .av svg { width: 100%; height: 100%; }
+.chat-msg p { margin: 1px 0 0; line-height: 1.35; } .chat-msg em { display: inline-block; margin-top: 4px; font-style: normal; color: #0a66c2; font-weight: 600; }
+.ticks.light li { background: rgba(255,255,255,.08); color: #e6f0ea; }
+.ticks.light li b { color: #fff; }
+@media (max-width: 960px) { .chat { position: relative; right: auto; width: 92%; margin: -30px auto 0; } .laptop { padding-bottom: 0; } }

@@ -160,3 +160,8 @@ Two aces and a friend's face (gold ring) on green felt, a picture of the app. Ma
 square: iOS rounds it) and `brand/icon-maskable.svg` (art at 78% for Android). `brand/render.mjs` makes the PNG icons
 and og.png; `tools/share-site.mjs` makes og-site.png. Share images bumped to ?v=2. The old seal stays in
 `public/logo-seal.svg` and on /logo-options/ for comparison only.
+
+## 2026-12-09: the new logo on the bar TV
+`MARK` in `public/js/tv.js` (logo + "Abe’s Den", `.tvmark`): "Play on Abe’s Den" above the sign-up QR, the logo beside the
+game name and in the scan box while playing, "Played on Abe’s Den · abesden.com" on the winner screen, and on the /tv
+picker. Before this the TV only showed the brand when there was no sponsor. Shots: `tools/shoot-tv.mjs`.

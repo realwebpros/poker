@@ -6,6 +6,7 @@ import qrcode from './vendor/qrcode.js';
 
 let H; // helpers from app.js: esc, fmt, cardHTML, icon, ordinal
 const app = () => document.getElementById('app');
+const MARK = '<span class="tvmark"><img src="/logo.svg" alt="">Abe’s Den</span>'; // the logo + name, on every TV screen
 const tvId = (() => {
   let v = null;
   try { v = JSON.parse(localStorage.getItem('sd.tvid') || 'null'); } catch {}
@@ -116,7 +117,7 @@ const TV = {
   },
 
   sponsorHTML(sp, big = false) {
-    if (!sp) return `<div class="tvbrand"><img class="mark" src="/icons/icon.svg" alt="">Abe’s Den</div>`;
+    if (!sp) return `<div class="tvbrand">${MARK}</div>`;
     return `<div class="tvsp ${big ? 'big' : ''}">${sp.hasLogo ? `<img src="/api/m/${this.code}/logo" alt="">` : ''}<div><div class="tvlab">Brought to you by</div><div class="tvspn">${H.esc(sp.name)}</div>${sp.adText ? `<div class="tvad">${H.esc(sp.adText)}</div>` : ''}</div></div>`;
   },
 
@@ -135,7 +136,7 @@ const TV = {
           <div class="tvstarts">${this.startsHTML()}</div>
           <div class="tvsub">${T.players.length} signed up · free to play · play chips only</div>
           <div class="tvnames">${T.players.slice(-40).map((p) => `<span>${H.esc(p.name)}</span>`).join('')}</div></div>
-        <div class="tvwr">${this.qr(url, 360)}<div class="tvscan">Scan to join</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>`;
+        <div class="tvwr"><div class="tvon">Play on ${MARK}</div>${this.qr(url, 360)}<div class="tvscan">Scan to join</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>`;
       return;
     }
     if (T.status === 'finished') {
@@ -143,21 +144,21 @@ const TV = {
       app().innerHTML = `<div class="tv tvdone">${this.sponsorHTML(sp, true)}
         <div class="tvlab">Winner</div><h1 class="tvwinner">${H.esc(top[0]?.name || '')}</h1>
         <div class="tvpod">${top.slice(1).map((p) => `<div><span>${H.ordinal(p.place)}</span>${H.esc(p.name)}</div>`).join('')}</div>
-        ${sp?.offer ? `<div class="tvoffer">${H.esc(sp.offer)}</div>` : ''}<div class="tvsub">Thanks for playing · ${T.players.length} players</div></div>`;
+        ${sp?.offer ? `<div class="tvoffer">${H.esc(sp.offer)}</div>` : ''}<div class="tvsub">Thanks for playing · ${T.players.length} players</div><div class="tvon done">Played on ${MARK} · ${H.esc(location.host)}</div></div>`;
       return;
     }
     const alive = T.players.filter((p) => !p.place).sort((a, b) => b.stack - a.stack);
     const out = T.players.filter((p) => p.place).sort((a, b) => a.place - b.place).slice(0, 3);
     const tno = T.tables.find((t) => t.code === this.table)?.no;
     app().innerHTML = `<div class="tv tvplay">
-      <div class="tvmain"><div class="tvhead"><b>${H.esc(set.name)}</b><span>${T.tables.length === 1 ? 'Final table' : `Table ${tno || ''} of ${T.tables.length}`}</span></div>${this.tableHTML()}</div>
+      <div class="tvmain"><div class="tvhead"><img class="tvlogo" src="/logo.svg" alt="Abe’s Den"><b>${H.esc(set.name)}</b><span>${T.tables.length === 1 ? 'Final table' : `Table ${tno || ''} of ${T.tables.length}`}</span></div>${this.tableHTML()}</div>
       <div class="tvside">
         ${this.sponsorHTML(sp)}
         <div class="tvbox tvclock">${this.clockHTML()}</div>
         <div class="tvbox tvrow"><div><div class="tvlab">Players left</div><div class="tvmid">${T.left}<small> of ${T.players.length}</small></div></div><div><div class="tvlab">Average</div><div class="tvmid">${H.fmt(T.average)}</div></div></div>
         <div class="tvbox"><div class="tvlab">Chip leaders</div>${alive.slice(0, 6).map((p, i) => `<div class="tvlead"><span>${i + 1}</span><b>${H.esc(p.name)}</b><em>${H.fmt(p.stack)}</em></div>`).join('')}
           ${out.length ? `<div class="tvlab" style="margin-top:.8vh">Just out</div>${out.map((p) => `<div class="tvlead out"><span>${H.ordinal(p.place)}</span><b>${H.esc(p.name)}</b></div>`).join('')}` : ''}</div>
-        <div class="tvbox tvjoin">${this.qr(url, 120)}<div><div class="tvlab">Follow along</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>
+        <div class="tvbox tvjoin">${this.qr(url, 120)}<div>${MARK}<div class="tvlab">Follow along</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>
       </div></div>`;
   },
 
@@ -168,10 +169,10 @@ const TV = {
     const seated = S.table.seats.filter(Boolean).sort((a, b) => b.stack - a.stack);
     const set = S.table.settings;
     app().innerHTML = `<div class="tv tvplay">
-      <div class="tvmain"><div class="tvhead"><b>${H.esc(set.name)}</b><span>Blinds ${H.fmt(set.sb)}/${H.fmt(set.bb)}</span></div>${this.tableHTML()}</div>
+      <div class="tvmain"><div class="tvhead"><img class="tvlogo" src="/logo.svg" alt="Abe’s Den"><b>${H.esc(set.name)}</b><span>Blinds ${H.fmt(set.sb)}/${H.fmt(set.bb)}</span></div>${this.tableHTML()}</div>
       <div class="tvside">${this.sponsorHTML(null)}
         <div class="tvbox"><div class="tvlab">Chips</div>${seated.map((p, i) => `<div class="tvlead"><span>${i + 1}</span><b>${H.esc(p.name)}</b><em>${H.fmt(p.stack)}</em></div>`).join('') || '<div class="tvsub">Nobody seated yet</div>'}</div>
-        <div class="tvbox tvjoin">${this.qr(url, 150)}<div><div class="tvlab">Scan to join</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>
+        <div class="tvbox tvjoin">${this.qr(url, 150)}<div>${MARK}<div class="tvlab">Scan to join</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>
       </div></div>`;
   },
 
@@ -236,7 +237,7 @@ async function openVenue(slug, helpers, current = null) {
   // Nothing scheduled (or we could not ask): say so, and look again in 10 minutes.
   TV.close();
   document.body.classList.add('tvmode');
-  app().innerHTML = `<div class="tv tvhome"><div class="tvbrand">${H.icon('tv')} Abe’s Den</div>
+  app().innerHTML = `<div class="tv tvhome"><div class="tvbrand">${MARK}</div>
     <h1>${v?.name ? H.esc(v.name) : 'Poker night'}</h1><p class="tvsub">The next game shows here as soon as it's scheduled.</p></div>`;
   TV.venueWait = setTimeout(() => openVenue(slug, helpers), VENUE_EVERY);
 }
@@ -254,7 +255,7 @@ export async function openTVHome(helpers) {
   const item = (t) => `<a class="tvpick" href="/tv/${t.id}">${t.sponsor?.hasLogo ? `<img src="/api/m/${t.id}/logo" alt="">` : `<span class="tvpickic">${H.icon(t.sponsor ? 'trophy' : 'users')}</span>`}
     <span><b>${H.esc(t.name)}</b><small>${t.sponsor ? `Sponsored by ${H.esc(t.sponsor.name)} · ${t.players} signed up` : `${t.mode === 'cash' ? 'Cash game' : 'Tournament'} · ${t.players} playing`}</small></span></a>`;
   app().innerHTML = `<div class="tv tvhome">
-    <div class="tvbrand">${H.icon('tv')} Abe’s Den on this TV</div>
+    <div class="tvbrand">${MARK} on this TV</div>
     <h1>Pick a game to show</h1>
     ${all.length ? `<div class="tvpicks">${[...sponsored, ...all.filter((t) => !t.sponsor)].map(item).join('')}</div>`
       : '<p class="tvsub">No public games are on right now. A private game shows here by its code.</p>'}

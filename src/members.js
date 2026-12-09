@@ -174,6 +174,38 @@ export class Members extends DurableObject {
       return json({ ok: true, admin: m.admin });
     }
 
+    // ----- rankings: points from the always-open public tournaments -----
+    // One point for every player you outlast (a win at a full table of 9 = 8 points, heads-up = 1). Kept all-time and
+    // per month (UTC). Only members count; players show by their table name, never email.
+    if (path === '/results') {
+      if (await S.get('rr:' + b.code)) return json({ ok: true, dup: true });
+      await S.put('rr:' + b.code, Date.now());
+      const field = Number(b.field) || 0;
+      if (field < 2) return json({ ok: true, skipped: 'fewer than 2 players' });
+      const month = new Date().toISOString().slice(0, 7);
+      for (const p of b.places || []) {
+        const email = await S.get('p:' + String(p.pid || ''));
+        if (!email) continue;
+        const r = (await S.get('rk:' + email)) || { all: {}, m: {} };
+        r.name = String(p.name || r.name || 'Player').slice(0, 20);
+        const add = (x) => { x.pts = (x.pts || 0) + Math.max(0, field - p.place); x.played = (x.played || 0) + 1;
+          if (p.place === 1) x.wins = (x.wins || 0) + 1; if (p.place <= 3 && field >= 4) x.podium = (x.podium || 0) + 1; };
+        add(r.all); r.m[month] = r.m[month] || {}; add(r.m[month]);
+        r.last = Date.now();
+        await S.put('rk:' + email, r);
+      }
+      return json({ ok: true });
+    }
+    if (path === '/rankings') { // { pid?, period: 'month'|'all' } -> the top 25 and where this member stands
+      const month = new Date().toISOString().slice(0, 7);
+      const rows = [...(await S.list({ prefix: 'rk:' })).entries()].map(([k, r]) => ({ email: k.slice(3), name: r.name, ...(b.period === 'all' ? r.all : r.m[month] || {}) }))
+        .filter((r) => r.played).sort((a, b2) => (b2.pts || 0) - (a.pts || 0) || (b2.wins || 0) - (a.wins || 0) || (a.played || 0) - (b2.played || 0));
+      const mine = b.pid ? await S.get('p:' + String(b.pid)) : null;
+      const clean = (r, i) => ({ rank: i + 1, name: r.name, pts: r.pts || 0, wins: r.wins || 0, podium: r.podium || 0, played: r.played || 0, me: !!mine && r.email === mine });
+      const all = rows.map(clean);
+      return json({ period: b.period === 'all' ? 'all' : 'month', month, top: all.slice(0, 25), me: all.find((r) => r.me) || null, players: all.length });
+    }
+
     if (path === '/list') { // admin
       const rows = [...(await S.list({ prefix: 'e:' })).values()].map(({ token, pid, profile: p, ...m }) => ({ ...m,
         profile: p ? { name: `${p.first} ${p.last}`, state: p.state, city: p.city, age: ageOn(p.birthday), news: p.news, phone: p.phone } : null }))

@@ -47,8 +47,9 @@ export default {
       if (!env.DEV && !who) return json({ error: 'Sign in to make a table. It is free: just your email.' }, 403);
       // Only organizers (members the admin switched on) make tables (12-03). Anyone else gets a private
       // practice table against bots, nothing more.
-      if (!who?.organizer && !who?.admin && !(await isAdmin()) && !env.DEV) {
-        if (!body.practice) return json({ error: 'Only the organizer can start tables right now. Join one with a code, or practice against bots.' }, 403);
+      // 12-09: only admins start games for now (organizers too, later, once Scott decides how).
+      if (!who?.admin && !(await isAdmin()) && !env.DEV) {
+        if (!body.practice) return json({ error: 'Starting your own game is not open yet. Take a seat at a public tournament, or practice against bots.' }, 403);
         body.settings = { mode: 'cash', name: 'Practice', bb: 20, sb: 10, startStack: 2000, maxSeats: 6, turnSeconds: 60, proofs: 'hand', public: false };
       }
       const tokenHash = await sha256Hex(token);
@@ -272,6 +273,10 @@ export default {
     const vn = path.match(/^\/api\/venue\/([a-z0-9-]{3,40})$/i);
     if (vn) return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/venue?slug=' + vn[1].toLowerCase());
 
+    if (path === '/api/rankings') {
+      const period = url.searchParams.get('period') === 'all' ? 'all' : 'month';
+      return env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/rankings', { method: 'POST', body: JSON.stringify({ period, pid: request.headers.get('x-pid') || '' }) });
+    }
     if (path === '/api/lobby') {
       const stub = env.LOBBY.get(env.LOBBY.idFromName('lobby'));
       return stub.fetch('https://lobby/list');
@@ -286,6 +291,42 @@ export default {
 
 // The list of public tables. Tables report themselves here when something changes.
 export class Lobby extends DurableObject {
+  // Keep one of each HOUSE tournament signing up. A house table counts as used once it is not 'waiting' any more,
+  // or when nothing has been heard from it for 30 days (a table deletes itself after 45 quiet days).
+  ensureHouse() {
+    this.housing = this.housing || this.makeHouse().finally(() => { this.housing = null; });
+    return this.housing;
+  }
+  async makeHouse() {
+    const house = (await this.ctx.storage.get('house')) || {};
+    const tables = (await this.ctx.storage.get('tables')) || {};
+    const now = Date.now();
+    let changed = false;
+    const added = {};
+    for (const t of HOUSE) {
+      const cur = house[t.key] && tables[house[t.key].code];
+      const fresh = house[t.key] && now - house[t.key].made < 30 * 24 * 3600 * 1000;
+      if (fresh && (!cur || cur.status === 'waiting')) continue; // still signing up (or just made, no report yet)
+      const settings = { mode: 'tourney', name: t.name, maxSeats: t.maxSeats, startStack: t.startStack, bb: t.bb, levelMinutes: t.levelMinutes,
+        startWhen: t.maxSeats, public: true, turnSeconds: 30, proofs: 'hand' };
+      const pid = randomHexLocal(10), tokenHash = await sha256Hex(randomHexLocal(24)); // nobody's: a house table has no host
+      for (let tries = 0; tries < 5; tries++) {
+        const code = newCode();
+        const r = await this.env.TABLE.get(this.env.TABLE.idFromName(code)).fetch('https://table/init', { method: 'POST', body: JSON.stringify({ code, pid, tokenHash, settings, house: t.key }) });
+        if (r.status !== 200) continue;
+        const info = await (await this.env.TABLE.get(this.env.TABLE.idFromName(code)).fetch('https://table/info')).json();
+        added[code] = { ...info, at: now };
+        house[t.key] = { code, made: now };
+        changed = true;
+        break;
+      }
+    }
+    if (changed) { // re-read: other reports may have come in while we were making tables
+      const latest = (await this.ctx.storage.get('tables')) || {};
+      await this.ctx.storage.put({ tables: { ...latest, ...added }, house });
+    }
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     // Admin registry: one storage row per table or tournament ("g:CODE"), kept 45 days after last use.
@@ -406,13 +447,16 @@ export class Lobby extends DurableObject {
       const info = await request.json();
       const shut = await this.ctx.storage.get('x:' + info.id);
       if (shut && now - shut < 3600000) return json({ ok: true, closed: true });
-      if (info.public && (info.players > 0 || info.mode === 'mtt')) tables[info.id] = { ...info, at: now };
+      if (info.public && (info.players > 0 || info.mode === 'mtt' || (info.house && info.status === 'waiting'))) tables[info.id] = { ...info, at: now };
       else delete tables[info.id];
       for (const [k, v] of Object.entries(tables)) if (now - v.at > 6 * 3600 * 1000 && !listedLong(v, now)) delete tables[k];
       await this.ctx.storage.put('tables', tables);
+      if (info.house && info.status !== 'waiting') await this.ensureHouse(); // it filled and started: open the next one now
       return json({ ok: true });
     }
-    const list = Object.values(tables).filter((t) => now - t.at < 6 * 3600 * 1000 || listedLong(t, now))
+    if (url.pathname === '/list') await this.ensureHouse();
+    const fresh = (await this.ctx.storage.get('tables')) || {};
+    const list = Object.values(fresh).filter((t) => now - t.at < 6 * 3600 * 1000 || listedLong(t, now))
       .sort((a, b) => b.players - a.players || b.at - a.at).slice(0, 100);
     return json({ tables: list });
   }
@@ -429,6 +473,17 @@ export function cleanTicket(b) {
   if (t.message.length < 5) return { error: 'Please write a short message.' };
   return t;
 }
+
+// The always-open public tournaments (12-09): one of each is always signing up. Each starts by itself the moment
+// its last seat fills (startWhen = seats), and the Lobby opens a fresh copy at once. Results count toward the rankings.
+export const HOUSE = [
+  { key: 'hu', name: 'Heads-up', maxSeats: 2, startStack: 1500, bb: 20, levelMinutes: 4 },
+  { key: 'four', name: 'Quick Four', maxSeats: 4, startStack: 1500, bb: 20, levelMinutes: 5 },
+  { key: 'six', name: 'Six-Max', maxSeats: 6, startStack: 2000, bb: 20, levelMinutes: 6 },
+  { key: 'nine', name: 'Full Table', maxSeats: 9, startStack: 3000, bb: 20, levelMinutes: 8 },
+];
+
+const randomHexLocal = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 // What a venue's TV shows: a game being played; else one that ended in the last 3 hours (the winner stays up);
 // else the next one signing up (soonest start); else nothing. Games the admin closed are skipped.

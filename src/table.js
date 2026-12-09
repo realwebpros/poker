@@ -89,6 +89,7 @@ export class Table extends DurableObject {
       const settings = cleanSettings(body.settings);
       this.T = {
         id: body.code, created: Date.now(), hostPid: body.pid, auth: { [body.pid]: body.tokenHash },
+        house: body.house ? String(body.house).slice(0, 20) : null, // an always-open public tournament the Lobby keeps (ranked)
         settings, seats: new Array(settings.maxSeats).fill(null), button: -1, handNo: 0, hand: null,
         status: settings.mode === 'tourney' ? 'waiting' : 'running',
         pending: null, nextAt: null, deadline: null, lastActivity: Date.now(),
@@ -150,6 +151,7 @@ export class Table extends DurableObject {
     return {
       id: T.id, name: T.settings.name, mode: T.settings.mode, sb: T.settings.sb, bb: T.settings.bb,
       maxSeats: T.settings.maxSeats, players: T.seats.filter(Boolean).length, status: T.status, public: T.settings.public,
+      ...(T.house ? { house: T.house, startStack: T.settings.startStack, levelMinutes: T.settings.levelMinutes } : {}),
     };
   }
 
@@ -571,11 +573,23 @@ export class Table extends DurableObject {
         T.tourney.places.push({ place: 1, name: w.name, pid: w.pid });
         T.status = 'finished';
         if (T.tourney.runningSince) { T.tourney.elapsedMs += Date.now() - T.tourney.runningSince; T.tourney.runningSince = null; }
-        T.notice = `${w.name} wins the tournament!`;
+        T.notice = `${w.name} wins the tournament!${T.house ? ' Points go to the rankings.' : ''}`;
         this.needReveal = true;
+        if (T.house) this.rankResults();
       }
     }
     for (let i = 0; i < T.seats.length; i++) if (T.seats[i] && T.seats[i].leaving) T.seats[i] = null;
+  }
+
+  // An always-open public tournament counts toward the rankings: send the places to Members (once per table).
+  rankResults() {
+    const T = this.T;
+    if (!this.env.MEMBERS || T.ranked) return;
+    T.ranked = true;
+    const humans = T.tourney.places.filter((p) => !T.seats.find((s) => s && s.pid === p.pid)?.bot);
+    const body = JSON.stringify({ code: T.id, name: T.settings.name, field: humans.length, places: humans.map(({ pid, name, place }) => ({ pid, name, place })) });
+    const p = this.env.MEMBERS.get(this.env.MEMBERS.idFromName('members')).fetch('https://members/results', { method: 'POST', body }).catch(() => {});
+    this.ctx.waitUntil?.(p);
   }
 
   // ---------- multi-table tournament ----------

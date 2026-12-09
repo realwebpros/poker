@@ -165,3 +165,16 @@ and og.png; `tools/share-site.mjs` makes og-site.png. Share images bumped to ?v=
 `MARK` in `public/js/tv.js` (logo + "Abe’s Den", `.tvmark`): "Play on Abe’s Den" above the sign-up QR, the logo beside the
 game name and in the scan box while playing, "Played on Abe’s Den · abesden.com" on the winner screen, and on the /tv
 picker. Before this the TV only showed the brand when there was no sponsor. Shots: `tools/shoot-tv.mjs`.
+
+## 2026-12-09: always-open public tournaments, rankings, no self-made games
+- Only admins start tables/tournaments now (`/api/tables`; the home "New table" tile shows for admins only). The
+  organizer flag still exists but no longer lets anyone start games: Scott will open that up later, after some thought.
+  Everyone else: the open tournaments, a code, practice against bots, sponsored games.
+- `HOUSE` in `src/worker.js`: Heads-up (2), Quick Four (4), Six-Max (6), Full Table (9). The Lobby (`ensureHouse`,
+  storage `house`) keeps one of each signing up: a single-table tourney with `startWhen = seats` (starts the moment it
+  fills), no host (a throwaway pid), `T.house` set only by the Lobby. When a house table reports it is no longer
+  waiting, the Lobby opens a fresh copy at once; `/list` also tops them up (bootstrap/recovery, 30-day refresh).
+- Rankings: a finished house tourney posts its places once (`rr:CODE`) to Members `/results`. One point per player you
+  outlast; wins; top-3 at tables of 4+; played. All-time and per UTC month, keyed by member email (`rk:email`), shown by
+  table name only. `GET /api/rankings?period=month|all` (+ `x-pid` for "you"). Home: "Tournaments, open now" cards and a
+  Rankings card. Test: `node test/house.mjs` (local).

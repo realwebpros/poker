@@ -310,13 +310,15 @@ function renderHome() {
       <div class="hfan" aria-hidden="true"><span class="hk f1"><i>A</i><b>♠&#xFE0E;</b></span><span class="hk red f2"><i>K</i><b>♥&#xFE0E;</b></span><span class="hk red f3"><i>A</i><b>♦&#xFE0E;</b></span></div>
     </div>
 
+    <div id="sitgo"></div>
     <div class="htiles">
-      ${member()?.organizer || member()?.admin ? `<button class="htile red" id="new"><span class="hnum">${icon('plus')}</span><b>New table</b><small>Cash game or tournament. Text the code to your crew.</small></button>` : ''}
+      ${member()?.admin ? `<button class="htile red" id="new"><span class="hnum">${icon('plus')}</span><b>New table</b><small>Cash game or tournament. Text the code to your crew.</small></button>` : ''}
       <form class="htile gold" id="joinform"><span class="hnum">${icon('users')}</span><b>Join with a code</b>
         <span class="hjoin"><input class="code-input" id="code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn primary" type="submit">Join</button></span></form>
       <button class="htile green" id="practice"><span class="hnum">${icon('bot')}</span><b>Practice against bots</b><small>A private table, three house bots, right now.</small></button>
     </div>
     <div id="sponsored"></div>
+    <div id="ranks"></div>
 
     <div class="card-panel">
       <h2>Your tables</h2>
@@ -366,7 +368,19 @@ function renderHome() {
     const el = app.querySelector('#lobby');
     if (!el) return;
     const sponsored = all.filter((t) => t.sponsor);
-    const tables = all.filter((t) => !t.sponsor);
+    const house = all.filter((t) => t.house && t.status === 'waiting').sort((a, b) => a.maxSeats - b.maxSeats);
+    const tables = all.filter((t) => !t.sponsor && !(t.house && t.status === 'waiting') && t.status !== 'finished');
+    const sg = app.querySelector('#sitgo');
+    if (sg && house.length) {
+      sg.innerHTML = `<div class="sitgo"><div class="sg-head"><h2>Tournaments, open now</h2><span>Free · each starts the moment it fills · wins count toward the <a href="#ranks">rankings</a></span></div>
+        <div class="sg-grid">${house.map((t) => `<a class="sg-card" href="/t/${t.id}" data-link>
+          <div class="sg-top"><b>${esc(t.name)}</b><span class="sg-n">${t.maxSeats === 2 ? '1 on 1' : `${t.maxSeats} players`}</span></div>
+          <div class="sg-seats">${Array.from({ length: t.maxSeats }, (_, i) => `<i class="${i < t.players ? 'on' : ''}"></i>`).join('')}</div>
+          <div class="sg-wait">${t.players ? `<b>${t.players} of ${t.maxSeats}</b> seated · ${t.maxSeats - t.players === 1 ? 'one more starts it!' : `${t.maxSeats - t.players} more to start`}` : 'Be the first to sit down'}</div>
+          <div class="sg-meta">${fmt(t.startStack || 0)} chips · blinds up every ${t.levelMinutes || 10} min</div>
+          <span class="sg-go">Take a seat</span></a>`).join('')}</div></div>`;
+      sg.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
+    }
     const sp = app.querySelector('#sponsored');
     if (sp && sponsored.length) {
       sp.innerHTML = `<div class="card-panel sponsored"><h2 class="row">${icon('trophy')} Play for a real prize <span class="pill green">free to enter</span></h2>${sponsored.map((t) => `
@@ -377,11 +391,31 @@ function renderHome() {
     }
     el.innerHTML = tables.length ? tables.map((t) => `
       <a class="list-item" href="/${t.mode === 'mtt' ? 'm' : 't'}/${t.id}" data-link><span><b>${esc(t.name)}</b><br>
-      <span class="small muted">${t.mode === 'mtt' ? 'Multi-table tournament · sign-ups open' : t.mode === 'tourney' ? 'Tournament' : 'Cash game'} · blinds ${t.sb}/${t.bb}</span></span>
+      <span class="small muted">${t.mode === 'mtt' ? 'Multi-table tournament · sign-ups open' : t.mode === 'tourney' ? (t.status === 'waiting' ? 'Tournament' : 'Tournament · playing now, tap to watch') : 'Cash game'} · blinds ${t.sb}/${t.bb}</span></span>
       <span class="pill ${t.players < t.maxSeats ? 'green' : ''}">${icon('users')} ${t.players}${t.mode === 'mtt' ? ' in' : `/${t.maxSeats}`}</span></a>`).join('')
       : '<div class="empty">No public tables right now. Make one and switch on "List it publicly".</div>';
     el.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
   }).catch(() => { const el = app.querySelector('#lobby'); if (el) el.innerHTML = '<div class="empty">Could not load public tables.</div>'; });
+  loadRanks(UI.rankPeriod || 'month');
+}
+
+// Rankings from the always-open tournaments: a point for every player you outlast.
+async function loadRanks(period) {
+  UI.rankPeriod = period;
+  const el = app.querySelector('#ranks');
+  if (!el) return;
+  let d;
+  try { d = await api('/api/rankings?period=' + period, { headers: { 'x-pid': ME.pid } }); } catch { return; }
+  if (!app.querySelector('#ranks')) return;
+  const monthName = new Date(d.month + '-15').toLocaleDateString('en-US', { month: 'long' });
+  const row = (r) => `<div class="rk-row ${r.me ? 'me' : ''}"><span class="rk-n">${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</span><b>${esc(r.name)}${r.me ? ' <small>you</small>' : ''}</b>
+    <span class="rk-s">${r.wins} win${r.wins === 1 ? '' : 's'}${r.podium ? ` · ${r.podium} top 3` : ''} · ${r.played} played</span><em>${r.pts}<small> pts</small></em></div>`;
+  el.innerHTML = `<div class="card-panel ranks"><div class="rk-head"><h2 class="row">${icon('trophy')} Rankings</h2>
+    <div class="seg small"><button data-rk="month" class="${period === 'month' ? 'on' : ''}">${monthName}</button><button data-rk="all" class="${period === 'all' ? 'on' : ''}">All time</button></div></div>
+    ${d.top.length ? d.top.slice(0, 10).map(row).join('') + (d.me && d.me.rank > 10 ? `<div class="rk-gap">…</div>${row(d.me)}` : '')
+      : `<div class="empty">No results yet${period === 'month' ? ' this month' : ''}. Win a tournament above and your name goes here.</div>`}
+    <p class="small muted" style="margin:10px 0 0">One point for every player you outlast in the tournaments above: winning a full table of 9 is worth 8, a heads-up win 1. ${d.me ? '' : 'Play one to get on the board.'}</p></div>`;
+  el.querySelectorAll('[data-rk]').forEach((b) => (b.onclick = () => loadRanks(b.dataset.rk)));
 }
 
 function whenText(ms) {
@@ -708,7 +742,9 @@ const TABLE = {
       const nx = next ? next.replace(/ · next .* in /, ' · next in ') : '';
       return `${icon('trophy')} <b>${t.sb}/${t.bb}</b>${nx} · <b>${t.left}</b> left${t.tables > 1 ? '' : ' · final table'}${st === 'paused' ? ' · <b>paused</b>' : ''} · <a href="/m/${t.mtt}" data-tourney>Standings</a>`;
     }
-    if (st === 'waiting') return `${icon('trophy')} Tournament · waiting for the host to start`;
+    if (st === 'waiting') return this.S.table.settings.startWhen >= 2
+      ? `${icon('trophy')} Tournament · starts by itself when ${Math.min(this.S.table.settings.startWhen, this.S.table.settings.maxSeats)} are seated`
+      : `${icon('trophy')} Tournament · waiting for the host to start`;
     if (st === 'finished') return `${icon('trophy')} Tournament over · <a href="#" data-standings>See places</a>`;
     return `${icon('trophy')} Level <b>${t.level}</b> · blinds <b>${t.sb}/${t.bb}</b>${next} · <b>${t.left}</b> left${st === 'paused' ? ' · <b>paused</b>' : ''}`;
   },

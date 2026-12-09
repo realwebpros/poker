@@ -58,7 +58,7 @@ Renamed Abe’s Den 12-03. Logo since 12-09: "Your hand" (two aces + a face on f
   Works inside a Simpleshow Web page slide (tested in its sandboxed iframe). Test: `node test/venue.mjs` (local).
   Links: tourney page TV icon, table menu "Show on a TV". Shots: `tools/shoot-tv.mjs [bots]` (house bots
   play tight: a full run takes well over 5 min) and `tools/shoot-tv-done.mjs CODE` (after `test/mtt.mjs` finishes one).
-- Organizers (12-03): only they start tables and tournaments. A member is one when the admin switches it on in /admin
+- Organizers (12-03, PAUSED 12-09: only admins start games now): only they start tables and tournaments. A member is one when the admin switches it on in /admin
   (Members card, `POST /api/admin/organizer` -> Members `/organizer`, `whois().organizer`); admins (`isAdmin()`: admin flag,
   or the x-admin-key header from a script) can too. Everyone else gets only "Practice against bots" (`practice:true`:
   the worker forces private practice settings). DEV skips the check so the bot tests still make tables.
@@ -75,6 +75,9 @@ Renamed Abe’s Den 12-03. Logo since 12-09: "Your hand" (two aces + a face on f
   (admin or `x-venue-key`), Lobby rows `vk:`/`vs:`/`vn:`, math `public/js/venuereport.js`, sample `/report/sample`, test `test/report.mjs`. See HISTORY 12-09.
 - Contact (12-09): `/contact/` -> `/api/contact` -> Lobby tickets `tk:` (+ SES to Lobby `contactTo`, set in /admin, never in
   the repo) and a copy to the sender; /admin Messages card. Test `test/contact.mjs`. Logo options: `tools/logo-options.mjs`.
+- Open tournaments + rankings (12-09): `HOUSE` + Lobby `ensureHouse` keep Heads-up/4/6/9 sit-and-gos always signing up
+  (start when full, replaced at once); results -> Members `/results` -> `rk:email`; `/api/rankings`. Only admins start games.
+  Test `test/house.mjs`.
 - Lobby registry: tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT.md`.

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For bars · Abe’s Den</title>
+<meta name="description" content="A free-to-enter Hold’em tournament on your TV fills a slow night. Players join from their phones; a sponsor puts up the prize.">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="For bars · Abe’s Den"><meta property="og:description" content="A free-to-enter Hold’em tournament on your TV fills a slow night. Players join from their phones; a sponsor puts up the prize.">
+<meta property="og:image" content="https://abesden.com/og.png?v=1"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="/site.css?v=mxgpv1m5">
+</head><body>
+<header class="nav"><a class="logo" href="/welcome/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
+  <nav><a href="/welcome/" class="">Home</a><a href="/friends/" class="">Game night</a><a href="/bars/" class="on">For bars</a><a href="/fair" class="">Fair shuffle</a></nav>
+  <a class="btn play" href="/">Play free</a></header>
+<main>
+<section class="hero">
+  <div class="hero-copy">
+    <span class="pill">For bars, pubs and breweries</span>
+    <h1>Fill your<br><span class="accent">Tuesday.</span></h1>
+    <p class="lead">A Hold’em tournament on the TV you already have. No dealer, no tables, no chips to count: players join from their phones and stay for the whole game.</p>
+    <div class="ctas"><a class="btn big primary" href="#pilot">Join the free pilot</a><a class="btn big ghost" href="#roi">Run your numbers ↓</a></div>
+  </div>
+  <div class="hero-art wide"><div class="bar">
+    <div class="bar-wall"></div>
+    <div class="tv"><div class="tv-screen">
+      <div class="tv-left">
+        <div class="tv-head"><b>Tuesday Night Hold’em</b><span>Blinds 100/200 · next level 6:12</span></div>
+        <div class="tv-felt">
+          <div class="tv-board"><span class="k  " data-s="♣&#xFE0E;"><i>J</i><b>♣&#xFE0E;</b></span><span class="k red " data-s="♦&#xFE0E;"><i>J</i><b>♦&#xFE0E;</b></span><span class="k  " data-s="♠&#xFE0E;"><i>7</i><b>♠&#xFE0E;</b></span><span class="k slot"></span><span class="k slot"></span></div>
+          <div class="tv-pot">Pot 2,400</div>
+        </div>
+        <div class="tv-lead"><span>1 <b>Dee</b> 18,400</span><span>2 <b>Marco</b> 12,950</span><span>3 <b>Lynn</b> 9,300</span></div>
+      </div>
+      <div class="tv-right">
+        <div class="tv-sp"><span class="tv-logo">HB</span><div><small>Tonight’s prize from</small><b>Hometown Brewing</b></div></div>
+        <div class="tv-qr" id="tvqr"></div>
+        <b class="tv-scan">Scan to play free</b>
+        <small>abesden.com</small>
+      </div>
+    </div></div>
+    <div class="bar-counter"></div>
+    <div class="pint" style="left:14%"></div><div class="pint" style="left:24%;transform:scale(.9)"></div><div class="pint stout" style="left:78%"></div>
+  </div></div>
+</section>
+<section class="beats">
+  <div class="beat"><span class="num">1</span><h3>Pick your night</h3><p>We set up a weekly tournament with your bar’s name and a fixed TV address like abesden.com/tv/joes-pub.</p></div>
+  <div class="beat"><span class="num">2</span><h3>Your TV runs it</h3><p>Sign-ups with a QR code, the live table, the blind clock, then the winner. Any browser, a Fire Stick, or a Simpleshow slide.</p></div>
+  <div class="beat"><span class="num">3</span><h3>Players use their phones</h3><p>Free, nothing to install. A game runs a couple of hours: that is two hours of orders.</p></div>
+  <div class="beat"><span class="num">4</span><h3>A sponsor puts up the prize</h3><p>A brewery or local business gets its logo on the TV and every phone. Free to enter, always.</p></div>
+</section>
+<section class="dark" id="roi">
+  <div class="roi-copy"><span class="pill ondark">Your numbers, not ours</span><h2>What a poker night is worth to you</h2>
+    <p>Move the sliders to match your bar. Only count people who would not have come in otherwise.</p>
+    <p class="fine">For comparison: hosted trivia usually costs a bar about $175 to $200 a night.</p></div>
+  <div class="calc">
+    <label>Extra people each poker night <output id="o-p"></output><input type="range" id="p" min="4" max="60" value="12"></label>
+    <label>What each spends <output id="o-s"></output><input type="range" id="s" min="10" max="60" value="25" step="1"></label>
+    <label>Your profit on that spend <output id="o-m"></output><input type="range" id="m" min="40" max="85" value="70"></label>
+    <label>Poker nights a month <output id="o-n"></output><input type="range" id="n" min="1" max="12" value="4"></label>
+    <div class="calc-out"><div><small>Extra profit a month</small><b id="out">$0</b></div><div><small>A year</small><b id="year">$0</b></div></div>
+  </div>
+</section>
+<section class="sponsor">
+  <div><h2>What a sponsor gets</h2><p>Sponsors pay for being seen by a room full of locals for two hours. After every game they get a report.</p></div>
+  <ul class="ticks">
+    <li><b>Their logo on the TV</b> all game long, and on the winner screen.</li>
+    <li><b>A card on every player’s phone</b> at each blind level.</li>
+    <li><b>A list of players who asked</b> to hear from them (opt-in only).</li>
+    <li><b>The numbers:</b> players, minutes played, times their message was seen.</li>
+  </ul>
+</section>
+<section class="price" id="pilot">
+  <div><h2>Free pilot for the first bars.</h2><p>Six weeks, one night a week, set up for you. We count players and return visits; you tell us how the night’s sales compared. Then we set a fair monthly price together.</p></div>
+  <a class="btn big primary" href="mailto:hello@webpros.net?subject=Abe%E2%80%99s%20Den%20bar%20pilot">Ask about the pilot</a>
+</section>
+<p class="legal">Free to enter, no purchase necessary. Play chips only: Abe’s Den is not gambling. Prizes come only from a sponsor, under official rules for each game.</p></main>
+<footer class="foot"><div><b>Abe’s Den</b> · Texas Hold’em with play chips only. No money, ever: no buy-ins, no chip sales, no cash prizes from players.</div>
+  <div><a href="/terms">Terms</a> · <a href="/fair">Fair shuffle</a> · <a href="/verify">Check a hand</a> · A <a href="https://webpros.net">Web Pros</a> product</div></footer>
+<script type="module">
+import qrcode from '/js/vendor/qrcode.js';
+const q = qrcode(0, 'M'); q.addData('https://abesden.com/'); q.make();
+const n = q.getModuleCount(); let d = '';
+for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + c + ',' + r + 'h1v1h-1z';
+document.getElementById('tvqr').innerHTML = '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + d + '" fill="#111"/></svg>';
+const $ = (id) => document.getElementById(id);
+const money = (v) => '$' + Math.round(v).toLocaleString('en-US');
+function calc() {
+  const p = +$('p').value, s = +$('s').value, m = +$('m').value, n = +$('n').value;
+  $('o-p').textContent = p; $('o-s').textContent = money(s); $('o-m').textContent = m + '%'; $('o-n').textContent = n;
+  const month = p * s * (m / 100) * n;
+  $('out').textContent = money(month); $('year').textContent = money(month * 12);
+}
+['p', 's', 'm', 'n'].forEach((id) => $(id).addEventListener('input', calc)); calc();
+</script>
+</body></html>

@@ -94,3 +94,14 @@ wanted public games to start when enough people sit down.
 - Tournaments: "Start" choice when making one: when I press Start / when N sit down / when all seats fill
   (`settings.startWhen`); big tournaments: when N sign up (not sponsored ones, they have a start time).
   `test/autostart.mjs`.
+
+## 2026-12-09: marketing pages (PREVIEW)
+Scott asked for a marketing site, "big, bold and beautiful", and how to price the bar side with an ROI story.
+- Three short pages built by `tools/site.mjs` (one source for header/footer; `tools/deploy.sh` runs it) + `public/site.css`:
+  /welcome/ (home: "Poker night, anywhere."), /friends/ (game night), /bars/ ("Fill your Tuesday.": drawn bar TV with a
+  REAL QR to abesden.com, 4 beats, a profit calculator the owner moves themselves, what sponsors get, free 6-week pilot
+  via mailto). Pictures all drawn in HTML/CSS/SVG (phone at a table with a big face, text-message invite, bar wall + TV).
+- PREVIEW: `noindex`, nothing in the app links to them, "/" still shows sign-in. Going live = PREVIEW=false in site.mjs,
+  signed-out "/" shows /welcome/, a matching share card.
+- Pricing thinking (for Scott, 12-09): bars pay ~$175-200/night for hosted trivia; we need no host, so come in well under.
+  Prove it with a free pilot at 2-3 bars (players, return visits + the bar's own sales number), then set the price.

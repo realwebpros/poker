@@ -1,0 +1,230 @@
+// The marketing pages (abesden.com/welcome, /friends, /bars), built from ONE source so the header and footer
+// never drift. Every picture is drawn in HTML/CSS/SVG. Run: node tools/site.mjs  (tools/deploy.sh runs it too)
+import { writeFileSync, mkdirSync } from 'node:fs';
+const PUB = new URL('../public/', import.meta.url).pathname;
+const PREVIEW = true; // noindex until Scott says go
+
+// ---------- drawn pieces ----------
+const RED = new Set(['♥', '♦']);
+const card = (r, s, cls = '') => `<span class="k ${RED.has(s) ? 'red' : ''} ${cls}" data-s="${s}&#xFE0E;"><i>${r}</i><b>${s}&#xFE0E;</b></span>`;
+const back = (cls = '') => `<span class="k back ${cls}"></span>`;
+const slot = () => '<span class="k slot"></span>';
+
+// A face drawn in SVG: skin, hair colour, shirt colour, hair style.
+function face(skin, hair, shirt, style = 'short', bg = '#cfe3d8') {
+  const hairs = {
+    short: `<path d="M30 46c0-16 10-25 20-25s20 9 20 25c-3-7-9-11-20-11s-17 4-20 11z" fill="${hair}"/>`,
+    long: `<path d="M27 70c-3-28 6-49 23-49s26 21 23 49c-4-3-5-10-5-20 0-12-7-17-18-17s-18 5-18 17c0 10-1 17-5 20z" fill="${hair}"/>`,
+    bald: `<path d="M31 42c2-12 9-18 19-18s17 6 19 18c-5-5-11-7-19-7s-14 2-19 7z" fill="${hair}" opacity=".5"/>`,
+    cap: `<path d="M28 43c0-13 10-21 22-21s22 8 22 21z" fill="${hair}"/><path d="M50 40h28c0 3-3 5-7 5H50z" fill="${hair}"/>`,
+  };
+  return `<svg viewBox="0 0 100 100" class="face"><rect width="100" height="100" fill="${bg}"/>
+    <path d="M14 100c2-20 17-30 36-30s34 10 36 30z" fill="${shirt}"/>
+    <rect x="43" y="58" width="14" height="14" rx="5" fill="${skin}"/>
+    <ellipse cx="50" cy="46" rx="18" ry="21" fill="${skin}"/>
+    ${hairs[style] || ''}
+    <circle cx="43" cy="47" r="2.2" fill="#222"/><circle cx="57" cy="47" r="2.2" fill="#222"/>
+    <path d="M43 57q7 6 14 0" stroke="#7a3b2e" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>`;
+}
+const PEOPLE = {
+  maria: () => face('#e8b48f', '#3b2416', '#a32638', 'long', '#f6dcc4'),
+  gus: () => face('#c98b62', '#2a1d14', '#1d6b4a', 'cap', '#d6e8de'),
+  ann: () => face('#f1c9a8', '#c98a3c', '#2a6fdb', 'long', '#dbe6f7'),
+  joe: () => face('#8d5a3b', '#1b1310', '#c97a00', 'short', '#f3e2c4'),
+  walt: () => face('#efc19c', '#9aa0a6', '#4d5562', 'bald', '#e6e3dc'),
+};
+
+// The phone at a table: felt, board, a big face for whoever's turn it is, your cards, the buttons.
+function phoneTable() {
+  return `<div class="phone"><div class="screen">
+    <div class="ph-top"><b>Friday game</b><span class="ph-fair">✓ Fair</span></div>
+    <div class="ph-stage"><div class="ph-felt">
+      <div class="ph-seat" style="left:50%;top:2%"><div class="ph-cards">${back()}${back()}</div><div class="ph-plate"><b>Walt</b><span>4,180</span></div></div>
+      <div class="ph-seat" style="left:12%;top:24%"><div class="ph-cards">${back()}${back()}</div><div class="ph-plate"><b>Ann</b><span>2,960</span><em class="tg call">Called 60</em></div></div>
+      <div class="ph-seat turn" style="left:88%;top:24%"><div class="ph-cards">${back()}${back()}</div><div class="ph-plate"><b>Gus</b><span>3,340</span></div></div>
+      <div class="ph-pop">Gus raises to 180</div>
+      <div class="ph-board">${card('A', '♠')}${card('K', '♥')}${card('9', '♠')}${card('4', '♦')}${slot()}</div>
+      <div class="ph-pot">Pot 420</div>
+      <div class="ph-bigface">${PEOPLE.gus()}<span>Gus</span></div>
+      <div class="ph-seat me" style="left:50%;top:92%"><div class="ph-cards">${card('A', '♥')}${card('Q', '♥')}</div><div class="ph-plate"><b>You</b><span>3,620</span></div><div class="ph-hand">Pair of Aces</div></div>
+    </div></div>
+    <div class="ph-actions"><span class="b fold">Fold</span><span class="b call">Call 180</span><span class="b raise">Raise</span></div>
+  </div></div>`;
+}
+
+// A phone showing a text from a friend with the table link.
+function phoneInvite() {
+  return `<div class="phone small"><div class="screen msg">
+    <div class="msg-top"><span class="av">${PEOPLE.maria()}</span><b>Maria</b></div>
+    <div class="bub them">Poker at 8? Same crew.</div>
+    <div class="bub them link"><b>abesden.com/t/K7Q2MX</b><span>Friday game · Abe’s Den</span></div>
+    <div class="bub me">In. Dealing you out of my money 😄</div>
+    <div class="bub them">Play chips only, you’re safe</div>
+  </div></div>`;
+}
+
+// A bar wall with the TV showing tonight's game, a real QR, and a phone in front.
+function barScene() {
+  return `<div class="bar">
+    <div class="bar-wall"></div>
+    <div class="tv"><div class="tv-screen">
+      <div class="tv-left">
+        <div class="tv-head"><b>Tuesday Night Hold’em</b><span>Blinds 100/200 · next level 6:12</span></div>
+        <div class="tv-felt">
+          <div class="tv-board">${card('J', '♣')}${card('J', '♦')}${card('7', '♠')}${slot()}${slot()}</div>
+          <div class="tv-pot">Pot 2,400</div>
+        </div>
+        <div class="tv-lead"><span>1 <b>Dee</b> 18,400</span><span>2 <b>Marco</b> 12,950</span><span>3 <b>Lynn</b> 9,300</span></div>
+      </div>
+      <div class="tv-right">
+        <div class="tv-sp"><span class="tv-logo">HB</span><div><small>Tonight’s prize from</small><b>Hometown Brewing</b></div></div>
+        <div class="tv-qr" id="tvqr"></div>
+        <b class="tv-scan">Scan to play free</b>
+        <small>abesden.com</small>
+      </div>
+    </div></div>
+    <div class="bar-counter"></div>
+    <div class="pint" style="left:14%"></div><div class="pint" style="left:24%;transform:scale(.9)"></div><div class="pint stout" style="left:78%"></div>
+  </div>`;
+}
+
+// ---------- shared chrome ----------
+const NAV = [['/welcome/', 'Home'], ['/friends/', 'Game night'], ['/bars/', 'For bars'], ['/fair', 'Fair shuffle']];
+function page({ path, title, desc, body, script = '' }) {
+  return `<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${title}</title>
+<meta name="description" content="${desc}">
+${PREVIEW ? '<meta name="robots" content="noindex">' : ''}
+<meta property="og:title" content="${title}"><meta property="og:description" content="${desc}">
+<meta property="og:image" content="https://abesden.com/og.png?v=1"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="/site.css?v=${Date.now().toString(36)}">
+</head><body>
+<header class="nav"><a class="logo" href="/welcome/"><img src="/logo-seal.svg" alt="">Abe’s Den</a>
+  <nav>${NAV.map(([h, l]) => `<a href="${h}" class="${h === path ? 'on' : ''}">${l}</a>`).join('')}</nav>
+  <a class="btn play" href="/">Play free</a></header>
+<main>${body}</main>
+<footer class="foot"><div><b>Abe’s Den</b> · Texas Hold’em with play chips only. No money, ever: no buy-ins, no chip sales, no cash prizes from players.</div>
+  <div><a href="/terms">Terms</a> · <a href="/fair">Fair shuffle</a> · <a href="/verify">Check a hand</a> · A <a href="https://webpros.net">Web Pros</a> product</div></footer>
+${script}
+</body></html>`;
+}
+
+// ---------- pages ----------
+const home = page({
+  path: '/welcome/', title: 'Abe’s Den · Poker night, anywhere',
+  desc: 'Texas Hold’em with friends on your phones. See their faces, check every shuffle. Free, play chips only.',
+  body: `
+<section class="hero">
+  <div class="hero-copy">
+    <span class="pill">Free · play chips only · nothing to download</span>
+    <h1>Poker night,<br><span class="accent">anywhere.</span></h1>
+    <p class="lead">Texas Hold’em with your crew on your phones. See their faces when it’s their turn, hear the table talk, and know every shuffle is honest.</p>
+    <div class="ctas"><a class="btn big primary" href="/">Deal me in</a><a class="btn big ghost" href="/bars/">For bars &amp; sponsors →</a></div>
+  </div>
+  <div class="hero-art">${phoneTable()}<div class="fan">${card('A', '♠', 'f1')}${card('A', '♥', 'f2')}${card('A', '♦', 'f3')}</div></div>
+</section>
+<section class="doors">
+  <a class="door" href="/friends/"><span class="num">1</span><h3>Game night with friends</h3><p>Make a table, text the code, and it starts when everyone sits down. Faces and voices at the table.</p><span class="go">How it works →</span></a>
+  <a class="door" href="/bars/"><span class="num">2</span><h3>A busy night at your bar</h3><p>Your TV runs the tournament, players join from their phones, a sponsor puts up the prize.</p><span class="go">For bars →</span></a>
+  <a class="door" href="/fair"><span class="num">3</span><h3>Every shuffle, checked</h3><p>Each hand is locked before the deal and your phone proves it afterwards. No trust needed.</p><span class="go">See how →</span></a>
+</section>`,
+});
+
+const friends = page({
+  path: '/friends/', title: 'Game night · Abe’s Den',
+  desc: 'Make a table, text the code, play Hold’em with friends and see their faces. Free, play chips only.',
+  body: `
+<section class="hero">
+  <div class="hero-copy">
+    <span class="pill">For friends and family</span>
+    <h1>Your table.<br><span class="accent">Their faces.</span></h1>
+    <p class="lead">The old Friday game, back together from wherever everyone lives. Nobody installs anything: it opens in the phone’s browser.</p>
+    <div class="ctas"><a class="btn big primary" href="/">Make a table</a></div>
+  </div>
+  <div class="hero-art two">${phoneInvite()}${phoneTable()}</div>
+</section>
+<section class="beats">
+  <div class="beat"><span class="num">1</span><h3>Make a table, text the code</h3><p>Cash game or tournament, blinds, chips and the clock. Share one link.</p></div>
+  <div class="beat"><span class="num">2</span><h3>It starts when they sit</h3><p>Pick “start when 6 sit down” and go get a drink. The first hand deals itself.</p></div>
+  <div class="beat"><span class="num">3</span><h3>See them, hear them</h3><p>Whoever’s turn it is shows up big. Hold Talk to needle your brother-in-law.</p></div>
+  <div class="beat"><span class="num">4</span><h3>Big, clear cards</h3><p>Made for phones and older eyes: large cards, plain words for every move, a four-colour deck if you like.</p></div>
+</section>
+<section class="price">
+  <div><h2>Free.</h2><p>Play chips only. No money changes hands in the game, ever, so it is just a game night.</p></div>
+  <a class="btn big primary" href="/">Deal me in</a>
+</section>`,
+});
+
+const bars = page({
+  path: '/bars/', title: 'For bars · Abe’s Den',
+  desc: 'A free-to-enter Hold’em tournament on your TV fills a slow night. Players join from their phones; a sponsor puts up the prize.',
+  body: `
+<section class="hero">
+  <div class="hero-copy">
+    <span class="pill">For bars, pubs and breweries</span>
+    <h1>Fill your<br><span class="accent">Tuesday.</span></h1>
+    <p class="lead">A Hold’em tournament on the TV you already have. No dealer, no tables, no chips to count: players join from their phones and stay for the whole game.</p>
+    <div class="ctas"><a class="btn big primary" href="#pilot">Join the free pilot</a><a class="btn big ghost" href="#roi">Run your numbers ↓</a></div>
+  </div>
+  <div class="hero-art wide">${barScene()}</div>
+</section>
+<section class="beats">
+  <div class="beat"><span class="num">1</span><h3>Pick your night</h3><p>We set up a weekly tournament with your bar’s name and a fixed TV address like abesden.com/tv/joes-pub.</p></div>
+  <div class="beat"><span class="num">2</span><h3>Your TV runs it</h3><p>Sign-ups with a QR code, the live table, the blind clock, then the winner. Any browser, a Fire Stick, or a Simpleshow slide.</p></div>
+  <div class="beat"><span class="num">3</span><h3>Players use their phones</h3><p>Free, nothing to install. A game runs a couple of hours: that is two hours of orders.</p></div>
+  <div class="beat"><span class="num">4</span><h3>A sponsor puts up the prize</h3><p>A brewery or local business gets its logo on the TV and every phone. Free to enter, always.</p></div>
+</section>
+<section class="dark" id="roi">
+  <div class="roi-copy"><span class="pill ondark">Your numbers, not ours</span><h2>What a poker night is worth to you</h2>
+    <p>Move the sliders to match your bar. Only count people who would not have come in otherwise.</p>
+    <p class="fine">For comparison: hosted trivia usually costs a bar about $175 to $200 a night.</p></div>
+  <div class="calc">
+    <label>Extra people each poker night <output id="o-p"></output><input type="range" id="p" min="4" max="60" value="12"></label>
+    <label>What each spends <output id="o-s"></output><input type="range" id="s" min="10" max="60" value="25" step="1"></label>
+    <label>Your profit on that spend <output id="o-m"></output><input type="range" id="m" min="40" max="85" value="70"></label>
+    <label>Poker nights a month <output id="o-n"></output><input type="range" id="n" min="1" max="12" value="4"></label>
+    <div class="calc-out"><div><small>Extra profit a month</small><b id="out">$0</b></div><div><small>A year</small><b id="year">$0</b></div></div>
+  </div>
+</section>
+<section class="sponsor">
+  <div><h2>What a sponsor gets</h2><p>Sponsors pay for being seen by a room full of locals for two hours. After every game they get a report.</p></div>
+  <ul class="ticks">
+    <li><b>Their logo on the TV</b> all game long, and on the winner screen.</li>
+    <li><b>A card on every player’s phone</b> at each blind level.</li>
+    <li><b>A list of players who asked</b> to hear from them (opt-in only).</li>
+    <li><b>The numbers:</b> players, minutes played, times their message was seen.</li>
+  </ul>
+</section>
+<section class="price" id="pilot">
+  <div><h2>Free pilot for the first bars.</h2><p>Six weeks, one night a week, set up for you. We count players and return visits; you tell us how the night’s sales compared. Then we set a fair monthly price together.</p></div>
+  <a class="btn big primary" href="mailto:hello@webpros.net?subject=Abe%E2%80%99s%20Den%20bar%20pilot">Ask about the pilot</a>
+</section>
+<p class="legal">Free to enter, no purchase necessary. Play chips only: Abe’s Den is not gambling. Prizes come only from a sponsor, under official rules for each game.</p>`,
+  script: `<script type="module">
+import qrcode from '/js/vendor/qrcode.js';
+const q = qrcode(0, 'M'); q.addData('https://abesden.com/'); q.make();
+const n = q.getModuleCount(); let d = '';
+for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + c + ',' + r + 'h1v1h-1z';
+document.getElementById('tvqr').innerHTML = '<svg viewBox="-2 -2 ' + (n + 4) + ' ' + (n + 4) + '" shape-rendering="crispEdges"><rect x="-2" y="-2" width="' + (n + 4) + '" height="' + (n + 4) + '" fill="#fff"/><path d="' + d + '" fill="#111"/></svg>';
+const $ = (id) => document.getElementById(id);
+const money = (v) => '$' + Math.round(v).toLocaleString('en-US');
+function calc() {
+  const p = +$('p').value, s = +$('s').value, m = +$('m').value, n = +$('n').value;
+  $('o-p').textContent = p; $('o-s').textContent = money(s); $('o-m').textContent = m + '%'; $('o-n').textContent = n;
+  const month = p * s * (m / 100) * n;
+  $('out').textContent = money(month); $('year').textContent = money(month * 12);
+}
+['p', 's', 'm', 'n'].forEach((id) => $(id).addEventListener('input', calc)); calc();
+</script>`,
+});
+
+for (const [dir, html] of [['welcome', home], ['friends', friends], ['bars', bars]]) {
+  mkdirSync(PUB + dir, { recursive: true });
+  writeFileSync(PUB + dir + '/index.html', html);
+}
+console.log('site: welcome, friends, bars');

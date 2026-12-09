@@ -223,6 +223,25 @@ export const CAMS = {
     if (this.layer) this.layer.querySelectorAll('[data-remote-tile]').forEach((el) => el.remove());
   },
 
+  // Where the big face goes: upright, in the open felt between the middle of the table and your cards;
+  // sideways, the lower-left corner of the table area. Null = no room, so it grows beside its seat instead.
+  spotSlot() {
+    const stage = document.querySelector('#stage');
+    if (!stage || stage.classList.contains('story')) return null;
+    const sr = stage.getBoundingClientRect();
+    if (innerWidth > innerHeight) {
+      const size = Math.round(Math.min(160, sr.height * 0.5));
+      return { size, left: Math.round(sr.left + Math.max(16, parseFloat(getComputedStyle(stage).paddingLeft) - 44)), top: Math.round(sr.bottom - size - 14) };
+    }
+    const mid = stage.querySelector('.center')?.getBoundingClientRect();
+    const mine = stage.querySelector('.seat.me .cards .c, .seat.me .plate')?.getBoundingClientRect();
+    const top0 = mid ? mid.bottom + 8 : sr.top + sr.height * 0.55;
+    const bottom = mine ? mine.top - 8 : sr.bottom - 120;
+    const size = Math.round(Math.min(160, innerWidth * 0.42, bottom - top0));
+    if (size < 90) return null;
+    return { size, left: Math.round(sr.left + sr.width / 2 - size / 2), top: Math.round(top0 + (bottom - top0 - size) / 2) };
+  },
+
   // ---------- drawing: a round face next to each seat's name plate ----------
   // cams: [{ seat, session, me, show, spot, talk }]
   layout(cams) {
@@ -231,6 +250,10 @@ export const CAMS = {
     const layer = this.layer;
     if (!layer) return;
     const keep = new Set();
+    // ONE player gets the big face: whoever is talking, else whoever's turn it is. Never you: you know your own face.
+    const live = (c) => !c.me && c.show && this.streams.get(c.session);
+    const star = list.find((c) => live(c) && c.talk) || list.find((c) => live(c) && c.spot);
+    const spotSlot = star ? this.spotSlot() : null;
     for (const c of list) {
       const stream = c.me ? (this.videoLive ? this.local : null) : (c.show ? this.streams.get(c.session) : null);
       const plate = document.querySelector(`#stage [data-seat="${c.seat}"] [data-anchor]`);
@@ -244,7 +267,7 @@ export const CAMS = {
         tile.className = 'camtile' + (c.me ? ' me' : '');
         tile.dataset.key = key;
         if (!c.me) tile.dataset.remoteTile = '1';
-        tile.innerHTML = '<video autoplay playsinline muted></video>';
+        tile.innerHTML = '<video autoplay playsinline muted></video><b class="camname"></b>';
         layer.appendChild(tile);
       }
       const v = tile.querySelector('video');
@@ -253,12 +276,23 @@ export const CAMS = {
       tile.classList.toggle('talk', !!talking);
       tile.classList.toggle('spot', !!c.spot);
       const r = plate.getBoundingClientRect();
-      // On the Story view's small map a face is a little bubble beside the dot; on your turn it grows.
-      const size = small ? (c.spot || talking ? 64 : 34) : Math.round(Math.max(44, Math.min(72, innerWidth / 9)) * (c.spot || talking ? 1.6 : 1));
+      const big = c === star;
+      tile.classList.toggle('big', big);
+      const nm = tile.querySelector('.camname');
+      if (nm) nm.textContent = c.me ? 'You' : (c.name || '');
+      // Whoever's turn it is, or whoever is talking, gets a BIG face (a third of a phone's width, or ~40% of a
+      // sideways screen's height); everyone else a small one beside their name. Story view's map stays small.
+      if (big && !small && spotSlot) {
+        tile.style.cssText = `width:${spotSlot.size}px;height:${spotSlot.size}px;left:${spotSlot.left}px;top:${spotSlot.top}px`;
+        continue;
+      }
+      const size = small ? (big ? 72 : 34) : Math.round(Math.max(48, Math.min(80, innerWidth / 8)));
       let left = small ? r.right - 6 : r.left - size + 12;
       if (left < 4) left = r.right - 12;
       if (left + size > innerWidth - 4) left = r.left - size + 6;
-      tile.style.cssText = `width:${size}px;height:${size}px;left:${left}px;top:${r.top + r.height / 2 - size / 2}px`;
+      left = Math.max(4, Math.min(innerWidth - size - 4, left));
+      const top = Math.max(4, Math.min(innerHeight - size - 4, r.top + r.height / 2 - size / 2));
+      tile.style.cssText = `width:${size}px;height:${size}px;left:${left}px;top:${top}px`;
     }
     layer.querySelectorAll('.camtile').forEach((t) => { if (!keep.has(t.dataset.key)) t.remove(); });
     // A player whose camera went away entirely: drop their voice too.

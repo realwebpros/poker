@@ -67,3 +67,16 @@ Scott asked for "like WSOP, just hold'em", with the most open, honest shuffle po
 
 ## 2026-12-04
 - Listed on webpros.net/work [c74c145].
+
+## 2026-12-09: easier on an iPhone
+Scott played on his iPhone: upright looked fine but "could be better for older eyes", sideways was "really hard to
+read", faces were small, and when cards slid he wondered what happened.
+- Bigger names, chip counts, board cards, pot and hand name on phones. The last move sits on each player's plate as a
+  coloured tag (green call/check, orange bet/raise, red all in, grey folded). The "SQUARE DEAL" felt watermark now
+  says ABE’S DEN.
+- Whose turn: the gold edge on their plate pulses. Move labels are bigger and stay ~3 s; each new street pops
+  "The flop" / "The turn" / "The river" over the board.
+- Sideways phone (landscape, height ≤ 520px): Fold/Call/Raise become a column on the right, the topbar is one line,
+  the felt is wider (2.3:1) and fills the rest.
+- Faces: ONE big face for whoever is talking, else whoever's turn it is (never your own): upright it sits in the open
+  felt between the middle and your cards, sideways in the lower-left corner, with the name under it (`CAMS.spotSlot`).

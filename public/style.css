@@ -238,7 +238,10 @@ a.btn { text-decoration: none; }
 
 /* webcams */
 .camlayer { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
-.camtile { position: fixed; border-radius: 50%; overflow: hidden; background: #1d2a24; border: 2.5px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); transition: left .25s, top .25s; }
+.camtile { position: fixed; border-radius: 50%; overflow: hidden; background: #1d2a24; border: 2.5px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); transition: left .25s, top .25s, width .25s, height .25s; }
+.camtile .camname { display: none; position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(21,24,29,.72); color: #fff; font-size: 13px; font-weight: 700; padding: 2px 9px; border-radius: 99px; }
+.camtile.big .camname { display: block; }
+.camtile.big { border-width: 4px; z-index: 6; }
 .camtile video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .camtile.me video { transform: scaleX(-1); }
 .camtile .micoff { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); border: 2px solid #fff; }
@@ -497,3 +500,53 @@ body.tvmode { background: #0f2a20; overflow: hidden; cursor: none; }
 .gbtn:not(:empty) { min-height: 44px; margin-bottom: 4px; }
 .orline { display: flex; align-items: center; gap: 10px; color: var(--muted, #6b7280); font-size: 13px; margin: 12px 0 6px; }
 .orline::before, .orline::after { content: ''; flex: 1; height: 1px; background: #e5e7eb; }
+
+/* ---------- easier to read (12-09: Scott on an iPhone, "for older eyes") ---------- */
+@media (max-width: 899px), (max-aspect-ratio: 1/1) {
+.plate { min-width: 96px; padding: 6px 9px 7px; }
+.plate .nm { font-size: 14px; max-width: 100px; }
+.plate .st { font-size: 17px; }
+.seat { width: 108px; }
+.bottag { font-size: 9.5px; padding: 1px 4px; }
+.plate .tagline { display: inline-block; margin-top: 2px; font-size: 12px; letter-spacing: .02em; padding: 1px 7px; border-radius: 6px; background: #eef0f3; color: var(--ink-2); }
+.plate .tagline.tg-call { background: #e3f3ea; color: #0f6a42; }
+.plate .tagline.tg-raise { background: #fdeed3; color: #8a5300; }
+.plate .tagline.tg-allin { background: #fbe0dd; color: #a3261b; }
+.seat.folded .plate .tagline { background: #dfe2e6; color: #4a525d; }
+.c { width: 44px; height: 62px; } .c .r { font-size: 22px; } .c .s { font-size: 19px; }
+.pot { font-size: 16px; }
+.whoseturn { font-size: 16px; }
+.ticker { font-size: 14px; color: #fff; }
+.myhand { font-size: 13px; }
+.bet { font-size: 14px; }
+}
+/* whose turn it is: the gold edge breathes, so your eye finds it */
+.seat.turn .plate { border-width: 3px; animation: turnglow 1.4s ease-in-out infinite; }
+@keyframes turnglow { 0%, 100% { box-shadow: 0 0 0 0 rgba(232,177,58,.0), 0 2px 8px rgba(0,0,0,.22); } 50% { box-shadow: 0 0 0 6px rgba(232,177,58,.55), 0 2px 8px rgba(0,0,0,.22); } }
+/* what someone just did: bigger and it stays longer */
+.actpop { font-size: 16px; padding: 7px 14px; animation-duration: 2.9s; }
+.streetpop { position: fixed; transform: translate(-50%, -100%); background: rgba(21,24,29,.85); color: #ffe08a; font-weight: 800; font-size: 18px; letter-spacing: .02em; padding: 6px 16px; border-radius: 99px; box-shadow: 0 4px 14px rgba(0,0,0,.3); white-space: nowrap; z-index: 7; pointer-events: none; animation: streetpop 2.5s ease-out both; }
+@keyframes streetpop { 0% { opacity: 0; transform: translate(-50%, -60%) scale(.8); } 12% { opacity: 1; transform: translate(-50%, -100%) scale(1.06); } 22% { transform: translate(-50%, -100%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- a phone held sideways: buttons move to a column on the right, the table gets the rest ---------- */
+@media (orientation: landscape) and (max-height: 520px) {
+  .game { display: grid; grid-template-columns: minmax(0, 1fr) calc(150px + env(safe-area-inset-right)); grid-template-rows: auto auto minmax(0, 1fr); }
+  .topbar { grid-column: 1 / -1; padding: 3px 10px; padding-top: max(3px, env(safe-area-inset-top)); padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+  .topbar .title b { font-size: 15px; display: inline; } .topbar .title span { display: inline; margin-left: 8px; }
+  .banner { grid-column: 1 / -1; padding: 4px 10px; }
+  .stage { grid-column: 1; grid-row: 3; padding: 46px 60px 62px; padding-left: max(60px, env(safe-area-inset-left)); }
+  .felt, .stage .felt { width: min(100%, calc((100dvh - 160px) * 2.3)); aspect-ratio: 2.3; }
+  .stage:not(.across) .watermark:not(.sponsor), .stage:not(.across) .whoseturn { display: none; }
+  .center { gap: 6px; }
+  .actions { grid-column: 2; grid-row: 3; height: auto; border-top: 0; border-left: 1px solid var(--line); padding: 10px; padding-right: max(10px, env(safe-area-inset-right)); padding-bottom: max(10px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; }
+  .actions .main { grid-template-columns: 1fr; grid-auto-rows: 1fr; height: 100%; max-height: 260px; }
+  .actions .main .btn { padding: 8px 6px; font-size: 17px; }
+  .raisebox { right: calc(100% + 8px); bottom: 10px; }
+  .idle { flex-direction: column; height: auto; white-space: normal; text-align: center; overflow: visible; gap: 8px; }
+  .idle .btn { width: 100%; }
+  .pre { flex-direction: column; }
+  .pre label { padding: 12px 10px; }
+  .talkbtn { right: calc(162px + env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
+  .stage.across .felt { width: min(90%, calc((100dvh - 110px) * 1.5)); aspect-ratio: 1.4; bottom: 34px; }
+  .stage.story .map { max-height: 40vh; }
+}

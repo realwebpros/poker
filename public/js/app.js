@@ -603,7 +603,7 @@ const TABLE = {
     const mine = S.me.seat >= 0 ? S.table.seats[S.me.seat] : null;
     if (mine && CAMS.camOn && !mine.cam && prev) CAMS.announce();
     const cams = S.table.seats.map((x, i) => (x && x.cam && !x.me ? {
-      seat: i, session: x.cam.session, talk: x.cam.talk, spot: i === toAct,
+      seat: i, name: x.name, session: x.cam.session, talk: x.cam.talk, spot: i === toAct,
       show: !x.cam.turnOnly || i === toAct || x.cam.talk,
     } : null)).filter(Boolean);
     if (CAMS.camOn && S.me.seat >= 0) cams.push({ seat: S.me.seat, session: CAMS.pushSession, me: true, spot: toAct === S.me.seat, show: true });
@@ -788,7 +788,7 @@ const TABLE = {
     let html = '<div class="felt">';
     const spn = st().sponsor;
     if (spn && S.tourney?.mtt) html += `<div class="watermark sponsor">${spn.hasLogo ? `<img src="/api/m/${S.tourney.mtt}/logo" alt="">` : ''}<span>${esc(spn.name)}</span></div>`;
-    else html += '<div class="watermark">SQUARE DEAL</div>';
+    else html += '<div class="watermark">ABE’S DEN</div>';
     // center: board, pot, result or waiting text
     html += '<div class="center">';
     if (h) {
@@ -832,7 +832,7 @@ const TABLE = {
         if (hp.hole) cards = hp.hole.map((c, k) => cardHTML(c, `${fresh(`${h.no}:h${i}:${k}:${c}`)} ${winCards.size && winners.has(i) && winCards.has(c) ? 'win' : ''}`).replace('<span class="c', `<span ${delay(k)} class="c`)).join('');
         else if (!hp.folded) cards = cardHTML(null, fresh(`${h.no}:h${i}:back`)).replace('<span class="c', `<span ${delay(0)} class="c`) + cardHTML(null, fresh(`${h.no}:h${i}:back2`)).replace('<span class="c', `<span ${delay(1)} class="c`);
       }
-      let tagline = '';
+      let tagline = '', tg = '';
       if (s.place && st().mode !== 'cash') tagline = s.place === 1 ? 'Winner' : `Out · ${ordinal(s.place)}`;
       else if (hp && hp.allIn && live) tagline = 'All in';
       else if (hp && hp.folded && live) tagline = 'Folded';
@@ -840,6 +840,9 @@ const TABLE = {
       else if (!s.connected) tagline = 'Offline';
       else if (s.stack === 0 && !inHand && st().mode === 'cash') tagline = 'Needs chips';
       const last = live && h.last.slice().reverse().find((l) => l.seat === i && l.street === h.street);
+      if (!tagline && last && ['check', 'call', 'bet', 'raise'].includes(last.type)) tg = last.type === 'check' || last.type === 'call' ? 'tg-call' : 'tg-raise';
+      else if (tagline === 'Folded') tg = 'tg-fold';
+      else if (tagline === 'All in') tg = 'tg-allin';
       if (!tagline && last && ['check', 'call', 'bet', 'raise'].includes(last.type)) tagline = last.type === 'check' ? 'Checked' : last.type === 'call' ? `Called ${fmt(last.amount)}` : last.type === 'bet' ? `Bet ${fmt(last.to)}` : `Raised to ${fmt(last.to)}`;
       let timer = '';
       if (live && h.toAct === i && h.deadline) {
@@ -854,7 +857,7 @@ const TABLE = {
       }
       html += `<div class="${cls.join(' ')}" style="left:${p.x}%;top:${p.y}%" data-seat="${i}">
         <div class="cards">${cards}</div>
-        <div class="plate" data-anchor><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}${s.bot ? ' <span class="bottag">bot</span>' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline">${tagline}</div>` : ''}${timer}</div>
+        <div class="plate" data-anchor><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}${s.bot ? ' <span class="bottag">bot</span>' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline ${tg}">${tagline}</div>` : ''}${timer}</div>
         ${extra.join('')}${s.me && hp && hp.hole && live && !hp.folded ? `<div class="myhand">${esc(myHandName(hp.hole, h.board))}</div>` : ''}</div>`;
       if (hp && live && hp.committed > 0) {
         const b = pos(i, 31, 30);
@@ -1055,6 +1058,20 @@ const TABLE = {
     let layer = document.querySelector('.fxlayer');
     if (!layer) { layer = document.createElement('div'); layer.className = 'fxlayer'; document.body.appendChild(layer); }
     if (!h) return;
+    // A new street: say so, big, over the board ("The flop"), so the cards sliding in have a name.
+    const sk = `${h.no}:${h.street}`;
+    if (UI.streetSeen && UI.streetSeen !== sk && ['flop', 'turn', 'river'].includes(h.street)) {
+      const b = document.querySelector('#stage .board')?.getBoundingClientRect();
+      if (b && b.width) {
+        const sp = document.createElement('div');
+        sp.className = 'streetpop';
+        sp.textContent = `The ${h.street}`;
+        sp.style.cssText = `left:${b.left + b.width / 2}px;top:${b.top - 4}px`;
+        layer.appendChild(sp);
+        setTimeout(() => sp.remove(), 2600);
+      }
+    }
+    UI.streetSeen = sk;
     const seen = UI.logSeen && UI.logSeen.no === h.no ? UI.logSeen.len : null;
     UI.logSeen = { no: h.no, len: h.logLen };
     if (seen == null || h.logLen <= seen) return;
@@ -1070,7 +1087,7 @@ const TABLE = {
       pop.textContent = actionWords(l);
       pop.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top - 6}px;animation-delay:${delay}ms`;
       layer.appendChild(pop);
-      setTimeout(() => pop.remove(), 2200 + delay);
+      setTimeout(() => pop.remove(), 3200 + delay);
       if (l.type === 'fold' && felt) {
         for (let c = 0; c < 2; c++) {
           const card = document.createElement('div');

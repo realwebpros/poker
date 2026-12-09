@@ -11,7 +11,7 @@ export const CAMS = {
   code: null, ident: null, send: null,
   local: null, pushPc: null, pushSession: null, camOn: false, starting: false,
   // When my face is sent: 'turn' (only while I act), 'hand' (while I'm dealt in), 'always'. Talk always shows it.
-  mode: localStorage.getItem('sd.camMode') || (localStorage.getItem('sd.camAlways') === '1' ? 'always' : 'turn'),
+  mode: localStorage.getItem('sd.camMode') || (localStorage.getItem('sd.camAlways') === '1' ? 'always' : 'hand'),
   openMic: false, talking: false, myTurn: false, inHand: false,
   vSender: null, aSender: null, vTrack: null, aTrack: null, sending: { v: null, a: null },
   soundOn: true, pullPc: null, pullSession: null, pulled: new Map(), midTo: new Map(), streams: new Map(),

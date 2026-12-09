@@ -550,3 +550,55 @@ body.tvmode { background: #0f2a20; overflow: hidden; cursor: none; }
   .stage.across .felt { width: min(90%, calc((100dvh - 110px) * 1.5)); aspect-ratio: 1.4; bottom: 34px; }
   .stage.story .map { max-height: 40vh; }
 }
+
+/* ---------- the cards (12-09: "bigger and cooler") ----------
+   Ivory face, the number in the top-left corner and a big suit low on the right, so a card reads even when the
+   next one overlaps it. The back is Abe's Den red with a gold edge and a gold spade. */
+.c { background: linear-gradient(165deg, #ffffff 0%, #fbf8f1 60%, #f1ece0 100%); box-shadow: 0 2px 5px rgba(0,0,0,.28), inset 0 0 0 1px rgba(0,0,0,.07); }
+.c.back { background: radial-gradient(circle at 50% 50%, #8e2633 0 30%, transparent 31%), repeating-linear-gradient(45deg, rgba(255,255,255,.09) 0 2px, transparent 2px 6px), repeating-linear-gradient(-45deg, rgba(255,255,255,.09) 0 2px, transparent 2px 6px), linear-gradient(160deg, #9a2a38, #661722); border: 2px solid #fff; box-shadow: inset 0 0 0 1.5px #d9b45e, 0 2px 5px rgba(0,0,0,.3); }
+.c.back::after { content: '♠\FE0E'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #e6c36e; font-size: 1.05em; line-height: 1; }
+.c.slot { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); }
+.four .c.s-d { color: #1f5fd1; }
+.four .c.s-c { color: #13804a; }
+.c.win { box-shadow: 0 0 0 3px var(--gold), 0 0 16px rgba(230,180,60,.8), 0 2px 6px rgba(0,0,0,.3); }
+
+/* the big layout: corner number + large suit (board, seats, your cards). Sizes come from --cw. */
+.board .c, .seat .cards .c, .mine .c, .tv .c, .tvseat .tvcards .c {
+  width: var(--cw); height: calc(var(--cw) * 1.4); border-radius: calc(var(--cw) * .13);
+  display: inline-block; position: relative; font-size: var(--cw); line-height: 1;
+}
+/* old fixed sizes lose to the card size */
+.seat.me .cards .c, .seat .cards .c { width: var(--cw); height: calc(var(--cw) * 1.4); border-radius: calc(var(--cw) * .13); }
+/* number top-left, small suit top-right (both still show when the name plate covers the bottom), big suit below */
+.board .c .r, .seat .cards .c .r, .mine .c .r, .tv .c .r, .tvseat .tvcards .c .r { position: absolute; left: 8%; top: 6%; font-size: .46em; font-weight: 800; letter-spacing: -.07em; }
+.board .c .s, .seat .cards .c .s, .mine .c .s, .tv .c .s, .tvseat .tvcards .c .s { position: absolute; right: 8%; top: 8%; font-size: .34em; margin: 0; }
+.board .c:not(.back)::after, .seat .cards .c:not(.back)::after, .mine .c:not(.back)::after, .tv .c:not(.back)::after { content: attr(data-s); position: absolute; left: 50%; top: 66%; transform: translate(-50%, -50%); font-size: .74em; line-height: 1; }
+.board .c.back::after, .seat .cards .c.back::after, .tv .c.back::after, .tvseat .tvcards .c.back::after { font-size: .5em; }
+.board { --cw: 44px; gap: 5px; }
+.seat .cards { --cw: 30px; height: auto; }
+.seat.me .cards { --cw: 44px; height: auto; }
+.mine { --cw: 40px; }
+.tv .c { --cw: 7.4vh; } .tvseat .tvcards .c { --cw: 5vh; }
+
+/* phone held upright: big */
+@media (max-aspect-ratio: 1/1) {
+  .board { --cw: 54px; gap: 5px; }
+  .seat .cards { --cw: 34px; }
+  .seat.me .cards { --cw: 62px; margin-bottom: -8px; }
+  .mine { --cw: 46px; }
+}
+/* phone held sideways */
+@media (orientation: landscape) and (max-height: 520px) {
+  .board { --cw: 46px; }
+  .seat .cards { --cw: 28px; }
+  .seat.me .cards { --cw: 46px; }
+}
+/* computers and tablets sideways */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) and (min-height: 521px) {
+  .board { --cw: 60px; gap: 7px; }
+  .seat .cards { --cw: 40px; }
+  .seat.me .cards { --cw: 58px; }
+}
+@media (max-aspect-ratio: 1/1) { .stage:not(.across) .seat.me { margin-top: -22px; } }
+.muck { background: linear-gradient(160deg, #9a2a38, #661722); border-color: #fff; box-shadow: inset 0 0 0 1px #d9b45e; }
+.camtile.me.hidden-from-others { opacity: .45; }

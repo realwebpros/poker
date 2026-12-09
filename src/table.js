@@ -39,7 +39,10 @@ export function cleanSettings(input = {}) {
     proofs: input.proofs === 'hand' ? 'hand' : 'end',
     public: !!input.public,
     levelMinutes: num(input.levelMinutes, 2, 60, 10),
+    // Tournaments: start by themselves once this many players are in (0 = the host presses Start).
+    startWhen: mode === 'cash' ? 0 : num(input.startWhen, 0, 90, 0),
   };
+  if (s.startWhen === 1) s.startWhen = 2;
   if (mode !== 'cash') {
     // The ladder starts at the chosen big blind.
     const start = BLIND_LADDER.findIndex(([, b]) => b >= bb);
@@ -204,6 +207,13 @@ export class Table extends DurableObject {
           if (T.mtt) return err('The tournament gives out the seats.');
         if (T.settings.mode === 'tourney' && T.status !== 'waiting') return err('This tournament has started. You can watch.');
         T.seats[i] = { pid, name, stack: T.settings.startStack, buyIns: 1, away: false, timeouts: 0, sitOut: false };
+        // "Start when N sit down": the Nth player starts it, same as the host pressing Start.
+        const want = Math.min(T.settings.startWhen || 0, T.seats.length);
+        if (T.settings.mode === 'tourney' && T.status === 'waiting' && want >= 2 && T.seats.filter(Boolean).length >= want) {
+          T.status = 'running';
+          T.tourney.runningSince = Date.now();
+          T.notice = 'Everyone is here. Shuffle up and deal!';
+        }
         break;
       }
 
@@ -250,7 +260,8 @@ export class Table extends DurableObject {
       case 'cam': {
         if (!seat) return;
         const session = typeof msg.session === 'string' && /^[A-Za-z0-9_-]{8,100}$/.test(msg.session) ? msg.session : null;
-        seat.cam = msg.on && session ? { session, turnOnly: msg.turnOnly !== false, talk: !!msg.talk, openMic: !!msg.openMic } : null;
+        const mode = ['turn', 'hand', 'always'].includes(msg.mode) ? msg.mode : (msg.turnOnly === false ? 'always' : 'turn');
+        seat.cam = msg.on && session ? { session, mode, turnOnly: mode !== 'always', talk: !!msg.talk, openMic: !!msg.openMic } : null;
         break;
       }
 

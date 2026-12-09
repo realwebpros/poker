@@ -10,7 +10,9 @@ const MAX_BITRATE = 160000;
 export const CAMS = {
   code: null, ident: null, send: null,
   local: null, pushPc: null, pushSession: null, camOn: false, starting: false,
-  turnOnly: localStorage.getItem('sd.camAlways') !== '1', openMic: false, talking: false, myTurn: false,
+  // When my face is sent: 'turn' (only while I act), 'hand' (while I'm dealt in), 'always'. Talk always shows it.
+  mode: localStorage.getItem('sd.camMode') || (localStorage.getItem('sd.camAlways') === '1' ? 'always' : 'turn'),
+  openMic: false, talking: false, myTurn: false, inHand: false,
   vSender: null, aSender: null, vTrack: null, aTrack: null, sending: { v: null, a: null },
   soundOn: true, pullPc: null, pullSession: null, pulled: new Map(), midTo: new Map(), streams: new Map(),
   queue: Promise.resolve(), layer: null, error: null, onChange: () => {},
@@ -87,10 +89,10 @@ export const CAMS = {
   async restart() { this.stopPush(false); await this.start(); },
 
   announce() {
-    if (this.send) this.send({ t: 'cam', on: this.camOn, session: this.pushSession, turnOnly: this.turnOnly, talk: this.talking, openMic: this.openMic });
+    if (this.send) this.send({ t: 'cam', on: this.camOn, session: this.pushSession, mode: this.mode, turnOnly: this.mode !== 'always', talk: this.talking, openMic: this.openMic });
   },
 
-  get videoLive() { return this.camOn && (!this.turnOnly || this.myTurn || this.talking); },
+  get videoLive() { return this.camOn && (this.mode === 'always' || (this.mode === 'hand' && this.inHand) || this.myTurn || this.talking); },
   get audioLive() { return this.camOn && (this.openMic || this.talking); },
 
   // Send or stop sending each track without hanging up (no new connection needed).
@@ -102,7 +104,7 @@ export const CAMS = {
     this.layout();
   },
 
-  setTurn(on) { if (this.myTurn !== on) { this.myTurn = on; this.apply(); } },
+  setTurn(on, inHand = on) { if (this.myTurn !== on || this.inHand !== inHand) { this.myTurn = on; this.inHand = inHand; this.apply(); } },
 
   talk(on) {
     if (!this.camOn || this.talking === on) return;
@@ -112,9 +114,9 @@ export const CAMS = {
     this.onChange();
   },
 
-  setTurnOnly(on) {
-    this.turnOnly = on;
-    localStorage.setItem('sd.camAlways', on ? '0' : '1');
+  setMode(m) {
+    this.mode = m;
+    localStorage.setItem('sd.camMode', m);
     this.apply();
     if (this.camOn) this.announce();
     this.onChange();
@@ -255,7 +257,7 @@ export const CAMS = {
     const star = list.find((c) => live(c) && c.talk) || list.find((c) => live(c) && c.spot);
     const spotSlot = star ? this.spotSlot() : null;
     for (const c of list) {
-      const stream = c.me ? (this.videoLive ? this.local : null) : (c.show ? this.streams.get(c.session) : null);
+      const stream = c.me ? (this.camOn ? this.local : null) : (c.show ? this.streams.get(c.session) : null);
       const plate = document.querySelector(`#stage [data-seat="${c.seat}"] [data-anchor]`);
       const small = !!document.querySelector('#stage.story');
       if (!stream || !plate) continue;
@@ -274,6 +276,7 @@ export const CAMS = {
       if (v.srcObject !== stream) { v.srcObject = stream; v.muted = true; v.play().catch(() => {}); }
       const talking = c.me ? this.talking : c.talk;
       tile.classList.toggle('talk', !!talking);
+      tile.classList.toggle('hidden-from-others', !!c.me && !this.videoLive);
       tile.classList.toggle('spot', !!c.spot);
       const r = plate.getBoundingClientRect();
       const big = c === star;

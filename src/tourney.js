@@ -181,6 +181,12 @@ export class Tourney extends DurableObject {
           if (Object.values(M.players).some((p) => p.name.toLowerCase() === name.toLowerCase())) return err('Someone already has that name');
         }
         M.players[pid] = { name, stack: M.settings.startStack, table: null, place: null, at: M.players[pid]?.at || Date.now(), ...extra };
+        // "Start when N sign up" (not for sponsored games: those start at their set time).
+        const want = Math.min(M.settings.startWhen || 0, M.settings.maxPlayers);
+        if (!sp && want >= 2 && Object.keys(M.players).length >= want) {
+          const r = await this.start();
+          if (r) return err(r);
+        }
         break;
       }
       case 'unregister': {

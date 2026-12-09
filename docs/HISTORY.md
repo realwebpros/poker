@@ -80,3 +80,17 @@ read", faces were small, and when cards slid he wondered what happened.
   the felt is wider (2.3:1) and fills the rest.
 - Faces: ONE big face for whoever is talking, else whoever's turn it is (never your own): upright it sits in the open
   felt between the middle and your cards, sideways in the lower-left corner, with the name under it (`CAMS.spotSlot`).
+
+## 2026-12-09 (later): cards, camera, auto-start
+Scott: "the cards need to be bigger, and cooler looking"; his face did not show "when cards are dealt"; and he
+wanted public games to start when enough people sit down.
+- Cards: ivory face, number top-left + small suit top-right (still readable when the name plate covers the bottom),
+  a big suit below (`data-s` + `::after`). Backs are Abe's Den red with a gold edge and gold spade. One size knob per
+  place (`--cw`): upright phone board 54px, your cards 62px. Four-colour deck switch in the table menu (`sd.four`).
+- Camera: the old switch "Only show me on my turn" was ON by default, so a face showed only while acting. Now a clear
+  choice: On my turn / While I'm in the hand / All the time (`CAMS.mode`, `sd.camMode`; the server keeps
+  `cam.mode` and still sends `turnOnly` for old clients). You always see your own face (faded = others can't).
+  The camera remembers itself (`sd.camWant`) and comes back on at the next table you sit at.
+- Tournaments: "Start" choice when making one: when I press Start / when N sit down / when all seats fill
+  (`settings.startWhen`); big tournaments: when N sign up (not sponsored ones, they have a start time).
+  `test/autostart.mjs`.

@@ -230,7 +230,8 @@ function closeSheet() { document.querySelectorAll('.sheet-wrap').forEach((w) => 
 function cardHTML(c, extra = '') {
   if (c == null) return `<span class="c back ${extra}"></span>`;
   const r = RANKS[c >> 2], s = SUITS[c & 3];
-  return `<span class="c ${s === 'h' || s === 'd' ? 'red' : ''} ${extra}"><span class="r">${r === 'T' ? '10' : r}</span><span class="s">${SUIT_SYMBOL[s]}</span></span>`;
+  // \uFE0E keeps iPhones from drawing the suit as an emoji.
+  return `<span class="c s-${s} ${s === 'h' || s === 'd' ? 'red' : ''} ${extra}" data-s="${SUIT_SYMBOL[s]}\uFE0E"><span class="r">${r === 'T' ? '10' : r}</span><span class="s">${SUIT_SYMBOL[s]}\uFE0E</span></span>`;
 }
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -290,7 +291,7 @@ window.addEventListener('popstate', route);
 // HOME
 // ======================================================================
 const CASH_BLINDS = [[1, 2], [5, 10], [10, 20], [25, 50], [50, 100]];
-const CF = { tableSize: 9, mode: 'cash', bb: 20, stackBB: 100, seats: 9, clock: 30, proofs: 'end', public: false, tStack: 3000, tBB: 20, level: 10 };
+const CF = { tableSize: 9, mode: 'cash', bb: 20, stackBB: 100, seats: 9, clock: 30, proofs: 'end', public: false, tStack: 3000, tBB: 20, level: 10, startWhen: 0 };
 
 function renderHome() {
   document.title = 'Abe’s Den';
@@ -414,6 +415,8 @@ function newTableSheet() {
       <div class="field"><span>Blinds go up every</span>${segHTML('level', [5, 10, 15, 20], (v) => `${v} min`)}</div>
     `}
     ${CF.mode === 'mtt' ? `<div class="field"><span>Players per table</span>${segHTML('tableSize', [6, 9])}</div>` : `<div class="field"><span>Seats</span>${segHTML('seats', [2, 6, 9])}</div>`}
+    ${CF.mode === 'tourney' ? `<div class="field"><span>Start</span>${segHTML('startWhen', [0, 2, 4, 6, 9].filter((n) => n <= CF.seats), (v) => (v === 0 ? 'When I press Start' : v === CF.seats ? `When all ${v} seats fill` : `When ${v} sit down`))}</div>` : ''}
+    ${CF.mode === 'mtt' ? `<div class="field"><span>Start</span>${segHTML('startWhen', [0, 9, 18, 27, 45], (v) => (v === 0 ? 'When I press Start' : `When ${v} sign up`))}</div>` : ''}
     <div class="field"><span>Time to act</span>${segHTML('clock', [15, 30, 60], (v) => `${v} s`)}</div>
     <div class="field"><span>When to open the shuffle proofs</span>${segHTML('proofs', ['end', 'hand'], (v) => (v === 'end' ? 'When the game ends' : 'After every hand'))}
       <div class="small muted" style="margin-top:6px">${CF.proofs === 'end' ? 'Keeps folded cards private until the game is over. Proofs also open after 30 quiet minutes.' : 'Fastest checks, but anyone can then see what everyone folded.'}</div></div>
@@ -431,7 +434,7 @@ function newTableSheet() {
         const name = el.querySelector('#tname').value.trim();
         const settings = CF.mode === 'cash'
           ? { mode: 'cash', name, bb: CF.bb, sb: CF.bb / 2, startStack: CF.bb * CF.stackBB }
-          : { mode: CF.mode, name, bb: CF.tBB, startStack: CF.tStack, levelMinutes: CF.level, tableSize: CF.tableSize };
+          : { mode: CF.mode, name, bb: CF.tBB, startStack: CF.tStack, levelMinutes: CF.level, tableSize: CF.tableSize, startWhen: CF.mode === 'tourney' ? Math.min(CF.startWhen, CF.seats) : CF.startWhen };
         Object.assign(settings, { maxSeats: CF.seats, turnSeconds: CF.clock, proofs: CF.proofs, public: CF.public });
         try {
           if (CF.mode === 'mtt') {
@@ -456,6 +459,7 @@ function newTableSheet() {
 // ======================================================================
 // Default screen: Seated on a phone held upright, the flat Table on a computer. A choice in the menu sticks.
 const UI = { view: store.get('view', innerWidth < innerHeight && innerWidth < 700 ? 'across' : 'table'), hist: [], raiseOpen: false, raiseTo: 0, pre: null, sheet: null, chatSeen: 0, seen: new Set(), lastTurnKey: '', popped: new Set() };
+document.body.classList.toggle('four', !!store.get('four', false));
 const FAIR = { checks: new Map(), checkedUpTo: 0, busy: false };
 
 const TABLE = {
@@ -598,13 +602,16 @@ const TABLE = {
     if (S.me.seat >= 0 && UI.camBack && !CAMS.camOn) { UI.camBack = false; CAMS.start(); }
     const h = S.hand;
     const toAct = h && h.street !== 'done' ? h.toAct : -1;
-    CAMS.setTurn(toAct >= 0 && toAct === S.me.seat);
+    const mine0 = h && h.street !== 'done' && S.me.seat >= 0 ? h.players[S.me.seat] : null;
+    CAMS.setTurn(toAct >= 0 && toAct === S.me.seat, !!(mine0 && !mine0.folded));
+    // The camera remembers itself: turned on once, it comes back on at every table you sit at.
+    if (S.me.seat >= 0 && !CAMS.camOn && !CAMS.starting && store.get('camWant', false) && UI.camTried !== S.table.id) { UI.camTried = S.table.id; CAMS.start(); }
     // The server forgets my camera if my connection dropped: tell it again.
     const mine = S.me.seat >= 0 ? S.table.seats[S.me.seat] : null;
     if (mine && CAMS.camOn && !mine.cam && prev) CAMS.announce();
     const cams = S.table.seats.map((x, i) => (x && x.cam && !x.me ? {
       seat: i, name: x.name, session: x.cam.session, talk: x.cam.talk, spot: i === toAct,
-      show: !x.cam.turnOnly || i === toAct || x.cam.talk,
+      show: x.cam.mode === 'always' || !x.cam.turnOnly || i === toAct || x.cam.talk || (x.cam.mode === 'hand' && h && h.street !== 'done' && h.players[i] && !h.players[i].folded),
     } : null)).filter(Boolean);
     if (CAMS.camOn && S.me.seat >= 0) cams.push({ seat: S.me.seat, session: CAMS.pushSession, me: true, spot: toAct === S.me.seat, show: true });
     CAMS.sync(cams.filter((c) => !c.me));
@@ -649,16 +656,17 @@ const TABLE = {
       ${CAMS.error ? `<div class="check"><span class="no">!</span><span>${esc(CAMS.error)}</span></div>` : ''}
       <label class="toggle"><span><b>My camera</b><small>${seated ? 'Nothing is recorded.' : 'Take a seat to turn on your camera.'}</small></span>
         <input type="checkbox" class="switch" id="c-cam" ${CAMS.camOn || CAMS.starting ? 'checked' : ''} ${seated ? '' : 'disabled'}></label>
-      <label class="toggle"><span><b>Only show me on my turn</b><small>Your face pops up while you act, or while you hold <b>Talk</b>. Saves data.</small></span>
-        <input type="checkbox" class="switch" id="c-turn" ${CAMS.turnOnly ? 'checked' : ''}></label>
+      <div class="toggle" style="display:block"><b>Show my face</b>
+        <div class="seg" style="margin-top:8px">${[['turn', 'On my turn'], ['hand', 'While I\'m in the hand'], ['always', 'All the time']].map(([v, l]) => `<button type="button" data-cmode="${v}" class="${CAMS.mode === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <small>Holding <b>Talk</b> always shows you. You always see yourself; faded means the others can't right now. Your camera stays on from table to table until you switch it off.</small></div>
       <label class="toggle"><span><b>Open mic</b><small>Off: people hear you only while you hold <b>Talk</b> (or the T key).</small></span>
         <input type="checkbox" class="switch" id="c-mic" ${CAMS.openMic ? 'checked' : ''}></label>
       <label class="toggle"><span><b>Hear the table</b><small>Other players' voices.</small></span>
         <input type="checkbox" class="switch" id="c-snd" ${CAMS.soundOn ? 'checked' : ''}></label>
       <p class="small muted" style="margin-bottom:0">Video goes only to people at this table, through Cloudflare's video relay.</p>`;
     const wire = (el) => {
-      el.querySelector('#c-cam').onchange = (e) => (e.target.checked ? CAMS.start() : CAMS.stopPush(true));
-      el.querySelector('#c-turn').onchange = (e) => CAMS.setTurnOnly(e.target.checked);
+      el.querySelector('#c-cam').onchange = (e) => { store.set('camWant', e.target.checked); return e.target.checked ? CAMS.start() : CAMS.stopPush(true); };
+      el.querySelectorAll('[data-cmode]').forEach((b) => (b.onclick = () => { CAMS.setMode(b.dataset.cmode); this.camSheet(true); }));
       el.querySelector('#c-mic').onchange = (e) => CAMS.setOpenMic(e.target.checked);
       el.querySelector('#c-snd').onchange = (e) => CAMS.setSound(e.target.checked);
     };
@@ -866,7 +874,7 @@ const TABLE = {
     });
     if (h) {
       const d = pos(h.button, 36, 37);
-      const a = Math.PI / 2 + ((h.button - base + n) % n) * (2 * Math.PI / n) + 0.35;
+      const a = Math.PI / 2 + ((h.button - base + n) % n) * (2 * Math.PI / n) + (tall ? 0.62 : 0.35); // clear of the bigger cards
       html += `<div class="dealer" style="left:${50 + 34 * Math.cos(a)}%;top:${50 + 36 * Math.sin(a)}%" title="Dealer">D</div>`;
       void d;
     }
@@ -1143,6 +1151,8 @@ const TABLE = {
     if (S.table.status === 'finished') return '';
     if (S.table.status === 'waiting') {
       const n = S.table.seats.filter(Boolean).length;
+      const want = Math.min(st().startWhen || 0, S.table.seats.length);
+      if (want >= 2) return `${n} of ${want} seated. It starts by itself when ${want} are in${S.me.host ? ', or start it now from the bar below' : ''}.`;
       return S.me.host ? `${n} seated. Start the tournament from the bar below when everyone is in.` : `${n} seated. Waiting for the host to start.`;
     }
     if (S.pending) return this.nextHandText();
@@ -1311,6 +1321,7 @@ const TABLE = {
       : `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('share')} Invite friends · code ${S.table.id}</button>`;
     html += rows.map(([a, b]) => `<div class="list-item"><span class="muted">${a}</span><b>${esc(b)}</b></div>`).join('');
     html += `<a class="list-item" href="/tv/${S.tourney?.mtt || S.table.id}" target="_blank"><span>${icon('tv')} Show on a TV</span><span class="small muted">big screen for the room</span></a>`;
+    html += `<label class="toggle list-item"><span><b>Four-colour cards</b><small>Diamonds blue, clubs green: easier to tell apart at a glance.</small></span><input type="checkbox" class="switch" id="four" ${store.get('four', false) ? 'checked' : ''}></label>`;
     html += `<div class="list-item"><span class="muted">Screen</span><span class="seg" style="margin:0"><button type="button" data-view="table" class="${UI.view === 'table' ? 'on' : ''}">Table</button><button type="button" data-view="across" class="${UI.view === 'across' ? 'on' : ''}">Seated</button><button type="button" data-view="story" class="${UI.view === 'story' ? 'on' : ''}">Story</button></span></div>`;
     if (S.tourney && !mtt) html += `<button class="btn" id="places" style="width:100%;margin-top:12px">${icon('trophy')} Places so far</button>`;
     if (S.table.seats.some((x) => x && x.buyIns > 1) || s.mode === 'cash') {
@@ -1337,6 +1348,7 @@ const TABLE = {
       this.wireView(el);
       el.querySelector('#share').onclick = () => (mtt ? go(`/m/${mtt}`) : shareLink(S.table.id, s.name));
       el.querySelector('#places')?.addEventListener('click', () => this.standings());
+      el.querySelector('#four').onchange = (e) => { store.set('four', e.target.checked); document.body.classList.toggle('four', e.target.checked); };
       el.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => {
         const a = b.dataset.h;
         if (a === 'blinds') {
@@ -1525,7 +1537,7 @@ const TOURNEY = {
       if (me.host && sp.test) main += `<div class="row wrap" style="margin-top:12px"><button class="btn small" data-bots="5">${icon('bot')} Add 5 bots</button><button class="btn small" data-bots="20">Add 20 bots</button></div>`;
       if (me.host) main += `<button class="btn" data-do="start" style="width:100%;margin-top:14px" ${total < 2 ? 'disabled' : ''}>${icon('play')} Start now${sp.startAt ? ' (early)' : ''}</button>`;
     } else if (T.status === 'waiting') {
-      main = `<h2>Sign-ups are open</h2><p class="muted" style="margin-top:0"><b>${total}</b> signed up${set.maxPlayers < 90 ? ` of ${set.maxPlayers}` : ''}. When the host starts, everyone is seated at random over ${Math.max(1, Math.ceil(total / set.tableSize))} table${Math.ceil(total / set.tableSize) > 1 ? 's' : ''} of up to ${set.tableSize}.</p>`;
+      main = `<h2>Sign-ups are open</h2><p class="muted" style="margin-top:0"><b>${total}</b> signed up${set.maxPlayers < 90 ? ` of ${set.maxPlayers}` : ''}.${set.startWhen >= 2 ? ` It starts by itself when <b>${set.startWhen}</b> have signed up.` : ''} When it starts, everyone is seated at random over ${Math.max(1, Math.ceil(total / set.tableSize))} table${Math.ceil(total / set.tableSize) > 1 ? 's' : ''} of up to ${set.tableSize}.</p>`;
       if (me.registered) main += `<div class="row wrap"><span class="pill green">✓ You're in as ${esc(me.name)}</span><button class="btn ghost small" data-do="unregister">Leave the list</button></div>`;
       else main += `<form class="row" id="regform"><input class="input" id="rname" maxlength="20" placeholder="Your name" value="${esc(getName())}" autocomplete="nickname" style="flex:1"><button class="btn primary">Sign me up</button></form>`;
       if (me.host && !sp) main += `<div class="row wrap" style="margin-top:12px"><button class="btn small" data-bots="1">${icon('bot')} Add a bot</button><button class="btn small" data-bots="5">Add 5 bots</button></div>`;

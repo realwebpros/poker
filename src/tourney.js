@@ -4,7 +4,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { cleanSettings, cleanText, levelInfo, randomBotName } from './table.js';
 import { sha256Hex, randomHex } from '../public/js/shuffle.js';
-import { whois } from './members.js';
+import { whois, seatName } from './members.js';
 
 const DELETE_AFTER_MS = 45 * 24 * 3600 * 1000;
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -197,9 +197,10 @@ export class Tourney extends DurableObject {
       case 'hello': break;
       case 'register': {
         if (M.status !== 'waiting') return err('This tournament has started.');
-        const name = cleanText(msg.name, 20);
+        let name = cleanText(msg.name, 20);
         if (!name) return err('Pick a name first');
         if (!email && !(this.env.DEV && !sp)) return err('Sign in to play. It is free: just your email.');
+        if (email) { const sn = await seatName(this.env, pid, name); if (sn.error) return err(sn.error); if (sn.name) name = sn.name; } // one name, one player
         if (sp && !sp.test && !email) return err('Sign in to play. It is free: just your email.');
         let extra = {};
         if (sp) {
@@ -217,6 +218,7 @@ export class Tourney extends DurableObject {
           if (Object.keys(M.players).length >= M.settings.maxPlayers) return err('The tournament is full');
           if (Object.values(M.players).some((p) => p.name.toLowerCase() === name.toLowerCase())) return err('Someone already has that name');
         }
+        if (M.status !== 'waiting') return err('This tournament has started.'); // re-check: the name lookup awaited
         M.players[pid] = { name, stack: M.settings.startStack, table: null, place: null, at: M.players[pid]?.at || Date.now(), ...extra };
         // "Start when N sign up" (not for sponsored games: those start at their set time).
         const want = Math.min(M.settings.startWhen || 0, M.settings.maxPlayers);

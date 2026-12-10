@@ -53,6 +53,22 @@ export default {
         if (!body.practice) return json({ error: 'Starting your own game is not open yet. Take a seat at a public tournament, or practice against bots.' }, 403);
         body.settings = { mode: 'cash', name: 'Practice', bb: 20, sb: 10, startStack: 2000, maxSeats: 6, turnSeconds: 60, proofs: 'hand', public: false };
       }
+      // Table names are unique among open games (12-10): no two "Friday Game"s in the list.
+      const tname = String(body.settings?.name || '').trim();
+      if (tname && !body.practice && tname.toLowerCase() !== 'practice') {
+        const open = (await (await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/list')).json()).tables || [];
+        const k = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const taken = json({ error: `A game called ${tname} is open already. Pick another name.` }, 409);
+        if (open.some((t) => t.status !== 'finished' && k(t.name) === k(tname))) return taken;
+        // empty tables aren't on the public list: the Lobby remembers who has each name (tn:key) and we ask that table
+        const held = await (await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/tname', { method: 'POST', body: JSON.stringify({ key: k(tname) }) })).json();
+        if (held.code) {
+          const r = await env.TABLE.get(env.TABLE.idFromName(held.code)).fetch('https://table/info');
+          const info = r.ok ? await r.json().catch(() => null) : null;
+          if (info && info.status !== 'finished') return taken;
+        }
+        body.tnameKey = k(tname);
+      }
       const tokenHash = await sha256Hex(token);
       for (let tries = 0; tries < 5; tries++) {
         const code = newCode();
@@ -60,7 +76,10 @@ export default {
         const r = await stub.fetch('https://table/init', {
           method: 'POST', body: JSON.stringify({ code, pid, tokenHash, settings: body.settings || {} }),
         });
-        if (r.status === 200) return json({ code });
+        if (r.status === 200) {
+          if (body.tnameKey) await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/tname', { method: 'POST', body: JSON.stringify({ key: body.tnameKey, code }) });
+          return json({ code });
+        }
       }
       return json({ error: 'Could not make a table, try again' }, 503);
     }
@@ -399,6 +418,11 @@ export class Lobby extends DurableObject {
     if (url.pathname === '/so-list') {
       const rows = [...(await this.ctx.storage.list({ prefix: 'so:' })).values()].sort((a, b) => b.at - a.at).slice(0, 100);
       return json({ orders: rows.map(({ tz, ...o }) => o) });
+    }
+    if (url.pathname === '/tname') { // { key } -> { code } holding that table name; { key, code } sets it
+      const { key, code } = await request.json();
+      if (code) { await this.ctx.storage.put('tn:' + key, code); return json({ ok: true }); }
+      return json({ code: (await this.ctx.storage.get('tn:' + key)) || null });
     }
     if (url.pathname === '/contact-to-get') return json({ to: (await this.ctx.storage.get('contactTo')) || null });
     // ----- contact tickets -----

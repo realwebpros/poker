@@ -1,7 +1,7 @@
 // One poker table = one Durable Object. It holds the whole game, talks to every player over a
 // WebSocket, deals each hand with the provably fair shuffle, and keeps every hand's proof.
 import { DurableObject } from 'cloudflare:workers';
-import { whois } from './members.js';
+import { whois, seatName } from './members.js';
 import { nextDeal, startHand, act, legal, timeoutAction, pot } from '../public/js/engine.js';
 import { botMove } from '../public/js/bot.js';
 import { DRAND, roundAt, roundTime, randomHex, sha256Hex, hexToBytes, shuffleDeck } from '../public/js/shuffle.js';
@@ -201,9 +201,10 @@ export class Table extends DurableObject {
 
       case 'sit': {
         if (!member) return err('Sign in to play. It is free: just your email.');
-        const name = cleanText(msg.name, 20);
+        let name = cleanText(msg.name, 20);
         if (!name) return err('Pick a name first');
-        if (seat) return err('You already have a seat');
+        if (!pid.startsWith('bot')) { const sn = await seatName(this.env, pid, name); if (sn.error) return err(sn.error); if (sn.name) name = sn.name; } // one name, one player
+        if (seat || T.seats.some((x) => x && x.pid === pid)) return err('You already have a seat'); // re-check: the name lookup awaited
         const i = Number(msg.seat);
         if (!(i >= 0 && i < T.seats.length) || T.seats[i]) return err('That seat is taken');
           if (T.mtt) return err('The tournament gives out the seats.');

@@ -55,6 +55,7 @@ async function refreshMember() {
   try {
     const { member: m } = await api('/api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token }) });
     store.set('member', m);
+    if (m?.name && m.name !== store.get('name', '')) store.set('name', m.name); // the server's name is the one that counts
     return m;
   } catch { return member(); }
 }
@@ -153,9 +154,9 @@ function profileSheet(after, first = false) {
       const btn = f.querySelector('button.primary'); btn.disabled = true;
       const profile = { ...fd, news: !!fd.news, country: fd.state === 'XX' ? fd.country : 'US' };
       try {
-        await api('/api/me/profile', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token, name: fd.name, profile }) });
-        setName(fd.name);
+        const pr = await api('/api/me/profile', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ME.pid, token: ME.token, name: fd.name, profile }) });
         await refreshMember();
+        if (pr.nameError) setTimeout(() => toast(pr.nameError + ' Change it on the home page.'), 1500);
         closeSheet();
         toast(first ? "You're all set" : 'Saved');
         after && after();
@@ -181,10 +182,16 @@ function signOut() {
   route();
 }
 const getName = () => store.get('name', '');
-const setName = (n) => {
-  const v = n.trim().slice(0, 20);
-  if (v && v !== store.get('name', '') && member()) fetch('/api/me/name', { method: 'POST', body: JSON.stringify({ pid: ME.pid, token: ME.token, name: v }) }).catch(() => {});
-  store.set('name', v);
+// Names are unique (12-10): a member's name is saved only once the server says it's theirs.
+// -> {} when saved, { error, suggest } when someone else has it.
+const setName = async (n) => {
+  const v = String(n || '').trim().slice(0, 20);
+  if (!v || v === store.get('name', '')) return {};
+  if (!member()) { store.set('name', v); return {}; }
+  const r = await fetch('/api/me/name', { method: 'POST', body: JSON.stringify({ pid: ME.pid, token: ME.token, name: v }) }).catch(() => null);
+  const j = r ? await r.json().catch(() => ({})) : { error: 'No connection. Try again.' };
+  if (r && r.ok) { store.set('name', j.name || v); return {}; }
+  return { error: j.error || 'Could not save that name', suggest: j.suggest || '' };
 };
 
 function forget(code) { store.set('recent', store.get('recent', []).filter((r) => r.code !== code)); }
@@ -349,10 +356,12 @@ function renderHome() {
   const nameEl = app.querySelector('#name');
   const ne = app.querySelector('#nameedit');
   if (ne) ne.onclick = () => { app.querySelector('.hn-show').hidden = true; app.querySelector('#nameform').hidden = false; nameEl.focus(); nameEl.select(); };
-  app.querySelector('#nameform').onsubmit = (e) => {
+  app.querySelector('#nameform').onsubmit = async (e) => {
     e.preventDefault();
     if (!nameEl.value.trim()) return toast('Type a name first');
-    setName(nameEl.value); toast('Saved'); renderHome();
+    const r = await setName(nameEl.value);
+    if (r.error) { toast(r.error); if (r.suggest) { nameEl.value = r.suggest; nameEl.select(); } return; }
+    toast('Saved'); renderHome();
   };
   const nb = app.querySelector('#new'); if (nb) nb.onclick = () => { setName(nameEl.value); newTableSheet(); };
   app.querySelector('#practice').onclick = async (e) => {
@@ -1313,10 +1322,11 @@ const TABLE = {
       <button class="btn primary" style="width:100%">Sit down</button></form>`, (el) => {
       const input = el.querySelector('#nm');
       setTimeout(() => input.focus(), 50);
-      el.querySelector('#nf').onsubmit = (e) => {
+      el.querySelector('#nf').onsubmit = async (e) => {
         e.preventDefault();
         if (!input.value.trim()) return;
-        setName(input.value);
+        const r = await setName(input.value);
+        if (r.error) { toast(r.error); if (r.suggest) input.value = r.suggest; return; }
         closeSheet();
         this.send({ t: 'sit', seat, name: getName() });
       };
@@ -1663,10 +1673,11 @@ const TOURNEY = {
     const sps = app.querySelector('#spsign');
     if (sps) sps.onclick = () => signInSheet(() => this.reconnect(), 'Sign in with your email to enter. It takes a minute and it is free.');
     const spf = app.querySelector('#spform');
-    if (spf) spf.onsubmit = (e) => {
+    if (spf) spf.onsubmit = async (e) => {
       e.preventDefault();
       const n = app.querySelector('#rname').value.trim();
-      setName(n);
+      const sr = await setName(n);
+      if (sr.error) { toast(sr.error); if (sr.suggest) app.querySelector('#rname').value = sr.suggest; return; }
       this.send({ t: 'register', name: n, rules: app.querySelector('#rrules').checked, optIn: !!app.querySelector('#roptin')?.checked });
     };
     const ep = app.querySelector('#editprof');
@@ -1678,12 +1689,13 @@ const TOURNEY = {
       this.send({ t: 'claim', legalName: app.querySelector('#cname').value, address: app.querySelector('#caddr').value, phone: app.querySelector('#cphone').value, charity: app.querySelector('#cch')?.value || '' });
     };
     const f = app.querySelector('#regform');
-    if (f) f.onsubmit = (e) => {
+    if (f) f.onsubmit = async (e) => {
       e.preventDefault();
       const n = app.querySelector('#rname').value.trim();
       if (!n) return toast('Type your name first');
-      setName(n);
-      this.send({ t: 'register', name: n });
+      const sr = await setName(n);
+      if (sr.error) { toast(sr.error); if (sr.suggest) app.querySelector('#rname').value = sr.suggest; return; }
+      this.send({ t: 'register', name: getName() || n });
     };
   },
 };

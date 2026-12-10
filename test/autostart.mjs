@@ -3,8 +3,8 @@
 import { randomHex } from '../public/js/shuffle.js';
 const BASE = process.argv[2] || 'http://127.0.0.1:8799';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ids = Array.from({ length: 3 }, (_, i) => ({ pid: randomHex(8), token: randomHex(24), name: 'P' + (i + 1) }));
-const settings = { mode: 'tourney', name: 'Auto', bb: 20, startStack: 1500, maxSeats: 6, turnSeconds: 15, startWhen: 3 };
+const ids = Array.from({ length: 3 }, (_, i) => ({ pid: randomHex(8), token: randomHex(24), name: 'P' + (i + 1) + randomHex(3) }));
+const settings = { mode: 'tourney', name: 'Auto ' + randomHex(3), bb: 20, startStack: 1500, maxSeats: 6, turnSeconds: 15, startWhen: 3 };
 const { code } = await (await fetch(`${BASE}/api/tables`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ids[0].pid, token: ids[0].token, settings }) })).json();
 const last = [];
 const socks = [];

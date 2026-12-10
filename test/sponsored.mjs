@@ -26,7 +26,8 @@ const lobby = await (await fetch(BASE + '/api/lobby')).json();
 check(lobby.tables.some((t) => t.id === TC && t.sponsor), 'listed in the lobby before anyone connects');
 
 // members
-const people = [0, 1, 2].map((i) => ({ pid: randomHex(8), token: randomHex(24), name: 'P' + i, email: `success+sd${i}${Date.now()}@simulator.amazonses.com` }));
+const RUN = randomHex(3); // names are unique per member (12-10): a fresh set each run
+const people = [0, 1, 2].map((i) => ({ pid: randomHex(8), token: randomHex(24), name: 'P' + i + RUN, email: `success+sd${i}${Date.now()}@simulator.amazonses.com` }));
 {
   await post('/api/auth/start', { email: people[0].email });
   const bad = await post('/api/auth/verify', { email: people[0].email, code: '000000', pid: people[0].pid, token: people[0].token });
@@ -61,15 +62,15 @@ const gws = await tsock(guest);
 gws.send(JSON.stringify({ t: 'register', name: 'Guest', state: 'UT', adult: true, rules: true }));
 const socks = [];
 for (const p of people) socks.push(await tsock(p));
-socks[0].send(JSON.stringify({ t: 'register', name: 'P0', rules: true }));
-socks[1].send(JSON.stringify({ t: 'register', name: 'P1', rules: false }));
+socks[0].send(JSON.stringify({ t: 'register', name: people[0].name, rules: true }));
+socks[1].send(JSON.stringify({ t: 'register', name: people[1].name, rules: false }));
 await sleep(600);
 check(/Sign in/.test(errs[guest.pid][0] || ''), 'guest refused: ' + errs[guest.pid][0]);
 check(/not open to residents/.test(errs[people[0].pid][0] || ''), 'excluded state (from the profile) refused');
 check(/rules/.test(errs[people[1].pid][0] || ''), 'must agree to the rules');
 await setProfile(BASE, people[0].pid, people[0].token, { state: 'UT' }); // moved: the new state counts on the next connect
 socks[0].close(); socks[0] = await tsock(people[0]);
-socks.forEach((ws, i) => ws.send(JSON.stringify({ t: 'register', name: 'P' + i, rules: true })));
+socks.forEach((ws, i) => ws.send(JSON.stringify({ t: 'register', name: people[i].name, rules: true })));
 await sleep(600);
 check(people.every((p) => p.last && p.last.me.registered), 'all three entered');
 const adm = await tsock(admin);

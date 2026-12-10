@@ -9,8 +9,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const ids = Array.from({ length: N }, (_, i) => ({ pid: randomHex(8), token: randomHex(24), name: 'Bot' + (i + 1) }));
 const settings = MODE === 'cash'
-  ? { mode: 'cash', name: 'Bot cash', bb: 20, startStack: 1000, maxSeats: 6, turnSeconds: 15, proofs: 'end' }
-  : { mode: 'tourney', name: 'Bot tourney', bb: 20, startStack: 1500, maxSeats: 6, turnSeconds: 15, proofs: 'end', levelMinutes: 2 };
+  ? { mode: 'cash', name: 'Bot cash ' + randomHex(3), bb: 20, startStack: 1000, maxSeats: 6, turnSeconds: 15, proofs: 'end' }
+  : { mode: 'tourney', name: 'Bot tourney ' + randomHex(3), bb: 20, startStack: 1500, maxSeats: 6, turnSeconds: 15, proofs: 'end', levelMinutes: 2 };
 const r = await fetch(`${BASE}/api/tables`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pid: ids[0].pid, token: ids[0].token, settings }) });
 const { code } = await r.json();
 console.log('table', code, MODE);

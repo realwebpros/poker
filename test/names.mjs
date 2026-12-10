@@ -1,0 +1,38 @@
+// Unique names (local): one name per member, case and spaces ignored; table names unique among open games.
+import { makeMember } from './lib-member.mjs';
+import { randomHex } from '../public/js/shuffle.js';
+const BASE = process.argv[2] || 'http://127.0.0.1:8799';
+const fails = []; const check = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails.push(m); };
+const run = randomHex(3);
+const mk = async (tag) => { const pid = randomHex(8), token = randomHex(16); await makeMember(BASE, { email: `${tag}-${run}@example.com`, pid, token, name: '' }); return { pid, token }; };
+const setName = async (m, name) => { const r = await fetch(BASE + '/api/me/name', { method: 'POST', body: JSON.stringify({ ...m, name }) }); return { status: r.status, j: await r.json() }; };
+const A = await mk('a'), B = await mk('b');
+const N = 'Lucky' + run;
+check((await setName(A, N)).status === 200, 'A takes ' + N);
+const t = await setName(B, ' LUCKY ' + run + ' ');
+check(t.status === 409 && /taken/.test(t.j.error) && t.j.suggest.toLowerCase().replace(/ /g, '') === N.toLowerCase() + '2', 'B is told it is taken (case and spaces ignored), suggest ' + t.j.suggest);
+check((await setName(B, t.j.suggest)).status === 200, 'B takes the suggestion');
+check((await setName(A, N)).status === 200, 'A can save its own name again');
+check((await setName(A, 'Ace' + run)).status === 200, 'A changes name');
+check((await setName(B, N)).status === 200, 'the old name is free again: B takes it');
+check((await setName(A, 'A b e')).status === 409, 'house names are kept');
+const who = async (m) => (await (await fetch(BASE + '/api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m) })).json()).member;
+check((await who(B)).name === N, 'B’s account carries the name');
+// a table seats a member under their own name, whatever the box said
+const KEY = { 'x-admin-key': 'local-admin-key-for-dev-only-123', 'content-type': 'application/json' };
+const TN = 'Friday Game ' + run;
+const mkTable = async () => { const r = await fetch(BASE + '/api/tables', { method: 'POST', headers: KEY, body: JSON.stringify({ ...A, settings: { mode: 'cash', name: TN, bb: 20, sb: 10, startStack: 1000, maxSeats: 6, public: true } }) }); return { status: r.status, j: await r.json() }; };
+const t1 = await mkTable();
+check(t1.status === 200 && t1.j.code, 'table made ' + t1.j.code);
+const t2 = await mkTable();
+check(t2.status === 409 && /open already/.test(t2.j.error), 'a second open table with the same name is refused');
+const ws = new WebSocket(`${BASE.replace('http', 'ws')}/api/t/${t1.j.code}/ws?pid=${B.pid}&token=${B.token}`);
+let last = null; const errs = [];
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'state') last = m; if (m.t === 'error') errs.push(m.message || m.error); };
+await new Promise((r) => (ws.onopen = r));
+ws.send(JSON.stringify({ t: 'sit', seat: 0, name: 'Ace' + run }));
+await new Promise((r) => setTimeout(r, 800));
+check(last?.table?.seats?.[0]?.name === N, 'typing someone else’s name at the table still seats you as yourself: ' + last?.table?.seats?.[0]?.name);
+ws.close();
+console.log(fails.length ? `\n${fails.length} FAILED` : '\nall good');
+process.exit(fails.length ? 1 : 0);

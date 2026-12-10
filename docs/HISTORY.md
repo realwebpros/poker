@@ -211,3 +211,14 @@ picker. Before this the TV only showed the brand when there was no sponsor. Shot
 - Keys: `~/forclaude/abesden-stripe.sh` (Scott runs it; reading Web Pros Stripe secrets is his to OK).
 - Same day: closing a house table in /admin left no replacement (the Lobby still held its code); `/forget` now drops
   it from `house` and refills, and a house table missing over 2 min is remade.
+
+## 2026-12-10: unique names
+- Player names: Members `nm:<key>` -> owner email (key = lower case, letters and digits only, so "Scott", "scott" and
+  "S c o t t" are one name). `/name` and `/profile` claim it (409 + `suggest` when taken; a profile still saves),
+  `ensureNames()` once gives existing members their names, oldest account first. House words (abe, admin, dealer...) kept.
+- Tables and tournaments seat a member under their claimed name via Members `/seat-name` (typing someone else's name
+  at a table doesn't work); seat/start re-checked after that await. A member whose old name lost the tie is asked to pick one.
+- App: `setName` is async and only saves locally once the server agrees; the home box, sit sheet and sign-up show
+  "taken, try X" and fill in X. `refreshMember` takes the server's name.
+- Table names unique among open games: `/api/tables` checks the public list and Lobby `tn:<key>` (empty tables are not
+  listed, so the holder table is asked). Tests now use a fresh name per run. Test: `node test/names.mjs`.

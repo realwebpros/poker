@@ -7,6 +7,14 @@ import { sha256Hex } from '../public/js/shuffle.js';
 import { sendMail, mailReady } from './mail.js';
 import { cleanText } from './table.js';
 
+export const nameKey = (n) => String(n || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
+const RESERVED = ['abe', 'abes', 'abesden', 'admin', 'house', 'dealer', 'webpros', 'support'];
+// Tables and tournaments ask here before seating a member: their claimed name, or claim the one they typed.
+export async function seatName(env, pid, typed) {
+  const r = await env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/seat-name', { method: 'POST', body: JSON.stringify({ pid, name: typed }) });
+  return r.json().catch(() => ({ name: null }));
+}
+
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const CODE_MS = 15 * 60000;
 export const cleanEmail = (v) => {
@@ -117,7 +125,8 @@ export class Members extends DurableObject {
         const pid = String(b.pid || ''), token = String(b.token || '');
         if (!/^[a-z0-9]{8,40}$/.test(pid) || token.length < 20) return json({ error: 'bad identity' }, 400);
         if (await S.get('p:' + pid)) return json({ error: 'This device is signed in to another account. Sign out first.' }, 409);
-        m = { email, pid, token, name: cleanText(b.name, 20) || '', created: Date.now() };
+        m = { email, pid, token, name: '', created: Date.now() };
+        if (cleanText(b.name, 20)) await this.claimName(m, b.name); // taken: they pick another later
         await S.put('p:' + pid, email);
       }
       m.last = Date.now();
@@ -126,8 +135,51 @@ export class Members extends DurableObject {
     }
   }
 
+  // ----- unique player names (12-10): nm:<key> -> owner email. "Scott", "scott" and "S c o t t" are one name. -----
+  async ensureNames() { // once: existing members keep their names, oldest account first
+    const S = this.ctx.storage;
+    if (await S.get('nmdone')) return;
+    const all = [...(await S.list({ prefix: 'e:' })).values()].sort((a, b) => (a.created || 0) - (b.created || 0));
+    for (const m of all) {
+      const k = nameKey(m.name);
+      if (k && !(await S.get('nm:' + k))) await S.put('nm:' + k, m.email);
+    }
+    await S.put('nmdone', Date.now());
+  }
+  async claimName(m, raw) { // -> { name } or { error, suggest }
+    const S = this.ctx.storage;
+    await this.ensureNames();
+    const name = cleanText(raw, 20);
+    const k = nameKey(name);
+    if (!k) return { error: 'Pick a name with some letters or numbers in it.' };
+    if (RESERVED.includes(k)) return { error: 'That name is kept for the house. Pick another.' };
+    const owner = await S.get('nm:' + k);
+    if (owner && owner !== m.email) {
+      let suggest = '';
+      for (let i = 2; i < 200 && !suggest; i++) { const t = (name.slice(0, 20 - String(i).length) + i); if (!(await S.get('nm:' + nameKey(t)))) suggest = t; }
+      return { error: `${name} is taken. Try another name${suggest ? `, like ${suggest}` : ''}.`, suggest };
+    }
+    const oldK = nameKey(m.name);
+    if (oldK && oldK !== k && (await S.get('nm:' + oldK)) === m.email) await S.delete('nm:' + oldK);
+    await S.put('nm:' + k, m.email);
+    m.name = name;
+    return { name };
+  }
+
   async more(path, b) {
     const S = this.ctx.storage;
+
+    if (path === '/seat-name') { // a table or tournament seats a member under their own name: { pid, name } -> { name }
+      const email = await S.get('p:' + String(b.pid || ''));
+      const m = email && await S.get('e:' + email);
+      if (!m) return json({ name: null }); // not a member (local test guests)
+      await this.ensureNames();
+      if (m.name && (await S.get('nm:' + nameKey(m.name))) === email) return json({ name: m.name });
+      const r = await this.claimName(m, b.name || m.name);
+      if (r.error) return json(r, 409);
+      await S.put('e:' + email, m);
+      return json({ name: m.name });
+    }
 
     if (path === '/whois') { // { pid, token } -> the member, if this pair belongs to one
       const email = await S.get('p:' + String(b.pid || ''));
@@ -145,19 +197,22 @@ export class Members extends DurableObject {
       const r = cleanProfile(b.profile);
       if (r.error) return json({ error: r.error }, 400);
       m.profile = { ...r.profile, at: Date.now() };
-      const nm = cleanText(b.name, 20);
-      if (nm) m.name = nm;
+      if (cleanText(b.name, 20) && nameKey(b.name) !== nameKey(m.name)) { // a taken name doesn't block the profile
+        const r = await this.claimName(m, b.name);
+        if (r.error) { await S.put('e:' + email, m); return json({ ok: true, nameError: r.error, name: m.name }); }
+      }
       await S.put('e:' + email, m);
-      return json({ ok: true });
+      return json({ ok: true, name: m.name });
     }
 
     if (path === '/name') {
       const email = await S.get('p:' + String(b.pid || ''));
       const m = email && await S.get('e:' + email);
       if (!m || !same(m.token, String(b.token || ''))) return json({ error: 'Not signed in' }, 403);
-      m.name = cleanText(b.name, 20) || m.name;
+      const r = await this.claimName(m, b.name);
+      if (r.error) return json(r, 409);
       await S.put('e:' + email, m);
-      return json({ ok: true });
+      return json({ ok: true, name: m.name });
     }
 
     if (path === '/organizer') { // admin: { email, on } lets this member start tables and tournaments

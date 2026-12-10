@@ -726,3 +726,42 @@ body.tvmode { background: #0f2a20; overflow: hidden; cursor: none; }
 .rk-s { grid-area: s; font-size: 12.5px; color: var(--ink-2); }
 .rk-row em { grid-area: pts; font: 900 22px 'Inter Tight', Inter, sans-serif; font-style: normal; letter-spacing: -.02em; } .rk-row em small { font-size: 12px; font-weight: 700; color: var(--ink-2); }
 .rk-gap { text-align: center; color: var(--ink-3); }
+.rp-sum b small { font-size: 16px; }
+
+/* prize voucher (12-10): /v/CODE/TOKEN */
+.vch { max-width: 460px; margin: 0 auto; padding: 20px 16px 40px; }
+.vcard { position: relative; overflow: hidden; border-radius: 26px; padding: 22px 22px 20px; color: #fff; text-align: center;
+  background: radial-gradient(120% 90% at 85% 5%, #23825a 0, #1d6b4a 45%, #134d35 100%); box-shadow: 0 20px 44px rgba(19,77,53,.35); }
+.vcard.used, .vcard.expired { filter: saturate(.25); }
+.vcard.bad { background: #fff; color: #16130f; }
+.vtop { display: flex; align-items: center; gap: 12px; text-align: left; }
+.vtop img { width: 56px; height: 56px; border-radius: 14px; background: #fff; object-fit: contain; }
+.vtop small { display: block; color: #f4d58d; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; }
+.vtop b { font: 900 22px/1.1 'Inter Tight', Inter, sans-serif; letter-spacing: -.02em; }
+.vtest { margin-top: 12px; background: #16130f; border-radius: 10px; padding: 6px; font-weight: 800; font-size: 13px; }
+.vprizeline { margin: 26px 0 6px; font: 900 clamp(34px, 10vw, 48px)/1 'Inter Tight', Inter, sans-serif; letter-spacing: -.035em; color: #f4d58d; }
+.vwho { color: rgba(255,255,255,.85); font-size: 15px; }
+.vcode { display: inline-block; margin: 20px 0 6px; background: #fbf7ee; color: #16130f; border-radius: 14px; padding: 10px 18px; font: 800 30px ui-monospace, Menlo, monospace; letter-spacing: .12em; }
+.vclock { font: 800 22px Inter, sans-serif; font-variant-numeric: tabular-nums; margin-top: 8px; }
+.vshine { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.16) 50%, transparent 60%); background-size: 250% 100%; animation: vshine 2.6s linear infinite; }
+@keyframes vshine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.vstamp { display: inline-block; margin: 16px 0 0; transform: rotate(-6deg); border: 5px solid #ff6b6b; color: #ff6b6b; border-radius: 14px; padding: 6px 22px; font: 900 48px/1 'Inter Tight', Inter, sans-serif; letter-spacing: .06em; background: rgba(22,19,15,.55); }
+.vstamp small { display: block; font: 700 14px Inter, sans-serif; letter-spacing: 0; margin-top: 4px; }
+.vstamp.grey { border-color: #ddd; color: #ddd; }
+.vfine { margin-top: 18px; font-size: 14px; color: rgba(255,255,255,.85); }
+.vstaff { margin-top: 18px; background: #fff; border-radius: 20px; padding: 16px; box-shadow: var(--shadow); }
+.vstaff p { margin: 0 0 12px; font-size: 15px; }
+.vhold { position: relative; overflow: hidden; width: 100%; border: 0; border-radius: 16px; padding: 18px; background: #a32638; color: #fff; font: 800 19px Inter, sans-serif; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.vhold i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #16130f; opacity: .35; }
+.vhold span { position: relative; }
+.vnote { text-align: center; color: var(--ink-2); font-size: 13.5px; margin: 12px 0 0; }
+.vfoot { text-align: center; color: var(--ink-3); font-size: 13px; margin-top: 22px; }
+.vfoot img { width: 20px; height: 20px; border-radius: 6px; vertical-align: -5px; margin-right: 4px; }
+/* the winner's prize card on the tournament page */
+.vprize { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; text-decoration: none; color: #fff; border-radius: 18px; padding: 14px 16px; margin: 10px 0;
+  background: radial-gradient(120% 120% at 90% 0%, #23825a 0, #1d6b4a 50%, #134d35 100%); }
+.vprize > span:nth-child(2) { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+.vprize small { color: #f4d58d; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; }
+.vprize b { font: 900 22px 'Inter Tight', Inter, sans-serif; } .vprize em { font-style: normal; font-size: 13.5px; color: rgba(255,255,255,.85); }
+.vp-ic { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #f4d58d; color: #16130f; } .vp-ic svg { width: 22px; height: 22px; }
+.vp-go { background: #fbf7ee; color: #16130f; font-weight: 800; border-radius: 999px; padding: 9px 16px; }

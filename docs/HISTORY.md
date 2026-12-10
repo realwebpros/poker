@@ -186,3 +186,12 @@ picker. Before this the TV only showed the brand when there was no sponsor. Shot
   "Public tables" is now "Being played now"; when nothing is going it points to the tournaments above.
 - Marketing: "See their faces. Hear the trash talk." section (`facesSection` in site.mjs: a drawn video wall, LIVE,
   the turn face big, a Talk wave, Hold to talk) on the home page and Game night; hero pill says "live video with friends".
+
+## 2026-12-10: "show this screen" prize vouchers
+- Sponsored-game option (admin form: "Prizes are vouchers", used at, good for N days). The winner taps "Get my voucher":
+  no legal name or mailing address asked. `M.vouchers[token]` (24 hex, the link is the key), emailed to the winner.
+- `/v/CODE/TOKEN` (`public/js/voucher.js`): sponsor, prize, winner, short code, a live ticking clock + moving shine (not a
+  screenshot); staff HOLD the button 1.5 s to mark it used (once; 409 after, 410 when expired). API `/api/m/CODE/voucher/TOKEN[/use]`.
+- Bar report counts vouchers issued/used ("winners back in"); a voucher night stays live in the report until vouchers lapse.
+- Official rules gain a voucher paragraph (no cash value, once, within N days). Test: `VOUCHER=1 node test/sponsored.mjs`.
+- Why: Scott asked to streamline sponsorship. Next steps discussed: sponsors self-serve + Stripe, then Tremendous gift cards.

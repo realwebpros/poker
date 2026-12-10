@@ -122,7 +122,7 @@ export default {
     const mm = path.match(/^\/api\/m\/([A-Z0-9]{6})(\/.*)?$/i);
     if (mm) {
       const sub = mm[2] || '/info';
-      if (!/^\/(info|ws|logo)$/.test(sub)) return json({ error: 'not found' }, 404);
+      if (!/^\/(info|ws|logo|voucher\/[a-f0-9]{24}(\/use)?)$/.test(sub)) return json({ error: 'not found' }, 404);
       const inner = new URL(`https://tourney${sub}`);
       inner.search = url.search;
       const r = await env.TOURNEY.get(env.TOURNEY.idFromName(mm[1].toUpperCase())).fetch(new Request(inner, request));
@@ -258,7 +258,7 @@ export default {
         if (!r || !r.ok) return null;
         const n = await r.json().catch(() => null);
         // A finished night never changes: keep it, so the report outlives the tournament (deleted after 45 quiet days).
-        if (n && n.status === 'finished') await lobby.fetch('https://lobby/venue-cache', { method: 'POST', body: JSON.stringify({ code, night: n }) });
+        if (n && n.status === 'finished' && (!n.settledAt || n.settledAt < Date.now())) await lobby.fetch('https://lobby/venue-cache', { method: 'POST', body: JSON.stringify({ code, night: n }) });
         return n;
       }));
       return json({ slug, name: d.name, ...venueReport(nights.filter(Boolean), d.sales, { test: url.searchParams.has('test') }) });

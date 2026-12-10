@@ -47,6 +47,10 @@ export function cleanSponsor(x = {}) {
     startAt: Number(x.startAt) > Date.now() ? Math.floor(Number(x.startAt)) : null,
     excluded: (Array.isArray(x.excluded) ? x.excluded : []).map((c) => String(c).toUpperCase()).filter((c) => US_STATES.includes(c)),
     venue: cleanVenue(x.venue),
+    // Prizes are "show this screen" vouchers, used at the sponsor (12-10): no mailing address, the winner gets a link.
+    voucher: !!x.voucher && !x.charity,
+    voucherDays: Math.max(1, Math.min(365, Math.round(Number(x.voucherDays) || 30))),
+    redeemAt: cleanText(x.redeemAt, 80),
     hasLogo: false,
   };
 }
@@ -107,7 +111,7 @@ export class Tourney extends DurableObject {
     if (path === '/admin-view') { // the worker checks the admin key before it routes here
       const M = this.M;
       return json({
-        id: M.id, name: M.settings.name, status: M.status, sponsor: M.settings.sponsor || null, claims: M.claims || {},
+        id: M.id, name: M.settings.name, status: M.status, sponsor: M.settings.sponsor || null, claims: M.claims || {}, vouchers: M.vouchers || {},
         players: Object.values(M.players).map((p) => ({ name: p.name, email: p.email || null, state: p.state || null, place: p.place, bot: !!p.bot, optIn: !!p.optIn,
           minutes: M.startedAt ? Math.round(((p.outAt || Date.now()) - M.startedAt) / 60000) : 0 })),
         report: this.sponsorReport(),
@@ -128,7 +132,23 @@ export class Tourney extends DurableObject {
         startAt: sp.startAt || null, startedAt: M.startedAt || null, endedAt, players,
         top: (M.places || []).filter((x) => x.place <= 3).sort((a, b) => a.place - b.place),
         optIns: r.optIns, messageViews: r.messageViews, minutes: r.minutes,
+        vouchers: sp.voucher ? { issued: Object.keys(M.vouchers || {}).length, used: Object.values(M.vouchers || {}).filter((v) => v.usedAt).length } : null,
+        // vouchers can still be claimed and used for a while after the night: until then the report must not freeze it
+        settledAt: sp.voucher && endedAt ? endedAt + (sp.voucherDays + 7) * 86400000 : endedAt,
       });
+    }
+    const vm = path.match(/^\/voucher\/([a-f0-9]{24})(\/use)?$/);
+    if (vm) {
+      const v = this.M?.vouchers?.[vm[1]];
+      if (!v) return json({ error: 'This voucher link is not valid.' }, 404);
+      if (vm[2] && request.method === 'POST') {
+        if (v.usedAt) return json({ error: 'Already used', voucher: this.voucherView(vm[1]) }, 409);
+        if (Date.now() > v.expires) return json({ error: 'This voucher has expired', voucher: this.voucherView(vm[1]) }, 410);
+        v.usedAt = Date.now();
+        this.M.lastActivity = Date.now();
+        await this.save();
+      }
+      return json(this.voucherView(vm[1]));
     }
     if (path === '/ws') return this.connect(request, url);
     if (path === '/report' && request.method === 'POST') return json(await this.report(await request.json()));
@@ -254,6 +274,15 @@ export class Tourney extends DurableObject {
         const me = M.players[pid];
         if (!sp || M.status !== 'finished' || !me || !me.place || !sp.prizes[me.place - 1]) return err('There is no prize to claim here');
         if (M.claims[pid]) return err('You already sent your details');
+        if (sp.voucher) { // no form: the voucher is the prize, used in person at the sponsor
+          const token = randomHex(12);
+          const now = Date.now();
+          M.vouchers = M.vouchers || {};
+          M.vouchers[token] = { place: me.place, prize: sp.prizes[me.place - 1], pid, player: me.name, at: now, expires: now + sp.voucherDays * 86400000, usedAt: null };
+          M.claims[pid] = { place: me.place, prize: sp.prizes[me.place - 1], player: me.name, email: me.email, state: me.state, at: now, voucher: token, legalName: '', address: '' };
+          this.ctx.waitUntil(this.voucherMail(M.claims[pid]));
+          break;
+        }
         const c = {
           place: me.place, prize: sp.prizes[me.place - 1], player: me.name, email: me.email, state: me.state,
           legalName: cleanText(msg.legalName, 80), address: cleanText(msg.address, 300), phone: cleanText(msg.phone, 30),
@@ -283,6 +312,29 @@ export class Tourney extends DurableObject {
       messageViews: people.reduce((a, p) => a + Math.floor(mins(p) / M.settings.levelMinutes) + 1, 0), levels,
       optIns: people.filter((p) => p.optIn).length, states: [...new Set(people.map((p) => p.state).filter(Boolean))].length,
     };
+  }
+
+  async voucherMail(c) {
+    const { sendMail, mailReady } = await import('./mail.js');
+    if (!mailReady(this.env)) return;
+    const M = this.M, sp = M.settings.sponsor, v = M.vouchers[c.voucher];
+    const link = `https://abesden.com/v/${M.id}/${c.voucher}`;
+    const until = new Date(v.expires).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Denver' });
+    try {
+      await sendMail(this.env, { to: c.email, subject: `Your prize voucher: ${c.prize}`,
+        text: `Congratulations on finishing ${c.place === 1 ? '1st' : c.place === 2 ? '2nd' : '3rd'} in ${M.settings.name}!\n\nYour prize: ${c.prize}\nWhere: ${sp.redeemAt || sp.name}\nGood until: ${until}\n\nOpen this link and show the screen to the staff. They mark it used on your phone:\n${link}\n\nKeep this email: the link is your voucher.\n\nAbe’s Den · https://abesden.com` });
+      if (this.env.CLAIMS_TO) await sendMail(this.env, { to: this.env.CLAIMS_TO, subject: `${sp.test ? '[TEST] ' : ''}Voucher issued: ${M.settings.name} · place ${c.place}`,
+        text: `Tournament: ${M.settings.name} (${M.id})\nSponsor: ${sp.name}\nPrize: ${c.prize}\nPlayer: ${c.player} <${c.email}>, ${c.state}\nGood until: ${until}\n${link}` });
+    } catch (e) { console.log('voucher mail failed', e.message); }
+  }
+
+  // A voucher: what the staff see, and their "mark it used". The token in the link is the key (no sign-in).
+  voucherView(token) {
+    const M = this.M, v = M?.vouchers?.[token];
+    if (!v) return null;
+    const sp = M.settings.sponsor;
+    return { code: M.id, name: M.settings.name, sponsor: sp.name, hasLogo: !!sp.hasLogo, redeemAt: sp.redeemAt || sp.name, test: !!sp.test,
+      place: v.place, prize: v.prize, player: v.player, at: v.at, expires: v.expires, usedAt: v.usedAt, short: token.slice(0, 8).toUpperCase().replace(/(.{4})/, '$1-'), now: Date.now() };
   }
 
   async claimMail(c) {
@@ -521,7 +573,8 @@ export class Tourney extends DurableObject {
     return {
       t: 'state', now: Date.now(),
       me: { pid, member: !!email, host: pid === M.hostPid, registered: !!mine, name: mine?.name || null, table: mine?.table || null, place: mine?.place || null,
-        claim: M.settings.sponsor && mine?.place && M.settings.sponsor.prizes[mine.place - 1] ? (M.claims[pid] ? 'sent' : 'open') : null },
+        claim: M.settings.sponsor && mine?.place && M.settings.sponsor.prizes[mine.place - 1] ? (M.claims[pid] ? 'sent' : 'open') : null,
+        voucher: M.claims?.[pid]?.voucher || null },
       tourney: {
         id: M.id, status: M.status, notice: M.notice,
         settings: { ...M.settings, schedule: undefined },

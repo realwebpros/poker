@@ -164,7 +164,7 @@ $('#out').addEventListener('click', async (e) => {
       <div class="stat"><span>Sponsor messages shown</span><b>${(R.messageViews || 0).toLocaleString()}</b></div>
       <div class="stat"><span>Asked for offers</span><b>${R.optIns || 0}</b>${optins.length ? `<div class="small"><a href="${csv}" download="${d.id}-optins.csv">Download list</a></div>` : ''}</div>
     </div>`;
-  box.innerHTML = report + `${claims.length ? `<b>Prize claims</b><table class="t"><tr><th>Place</th><th>Prize</th><th>Winner</th><th>Send to</th></tr>${claims.map((c) => `<tr><td>${c.place}</td><td>${esc(c.prize)}${c.charity ? `<br><span class="small">Charity: <b>${esc(c.charity)}</b></span>` : ''}</td><td>${esc(c.legalName)}<br><span class="small muted">${esc(c.player)} · ${esc(c.email)} · ${esc(c.phone || '')}</span></td><td style="white-space:pre-line">${esc(c.address)}, ${esc(c.state)}</td></tr>`).join('')}</table><br>` : ''}
+  box.innerHTML = report + `${claims.length ? `<b>Prize claims</b><table class="t"><tr><th>Place</th><th>Prize</th><th>Winner</th><th>Send to</th></tr>${claims.map((c) => `<tr><td>${c.place}</td><td>${esc(c.prize)}${c.charity ? `<br><span class="small">Charity: <b>${esc(c.charity)}</b></span>` : ''}</td><td>${esc(c.legalName || c.player)}<br><span class="small muted">${esc(c.player)} · ${esc(c.email)} · ${esc(c.phone || '')}</span></td><td style="white-space:pre-line">${c.voucher ? (d.vouchers?.[c.voucher]?.usedAt ? `<b>Voucher used</b> ${new Date(d.vouchers[c.voucher].usedAt).toLocaleString()}` : `Voucher not used yet <a href="/v/${d.id}/${c.voucher}" target="_blank">open</a>`) + `, ${esc(c.state)}` : `${esc(c.address)}, ${esc(c.state)}`}</td></tr>`).join('')}</table><br>` : ''}
     <b>Entries (${d.players.length})</b><table class="t"><tr><th>Place</th><th>Name</th><th>Email</th><th>State</th></tr>${d.players.sort((a, b) => (a.place || 999) - (b.place || 999)).map((p) => `<tr><td>${p.place || ''}</td><td>${esc(p.name)}</td><td>${esc(p.email || '')}</td><td>${esc(p.state || '')}</td></tr>`).join('')}</table>`;
   box.hidden = false;
 });
@@ -195,6 +195,9 @@ $('#out').addEventListener('click', (e) => {
     <label class="field full"><span>Thank-you offer every player sees when they go out (optional)</span><input class="input" name="offer" maxlength="240" placeholder="e.g. Show this screen at Joe's Pub for a free appetizer, until Dec 31"></label>
     <label class="check full"><input type="checkbox" name="optIn"> Let players tick "send me offers from this sponsor" (you can hand the sponsor that list)</label>
     <label class="check full"><input type="checkbox" name="charity"> Charity tournament: prizes go to a charity each winner picks</label>
+    <label class="check full"><input type="checkbox" name="voucher"> <b>Prizes are vouchers:</b> the winner shows a screen at the sponsor and the staff mark it used (no mailing address, nothing to ship)</label>
+    <label class="field"><span>Vouchers are used at</span><input class="input" name="redeemAt" maxlength="80" placeholder="e.g. Joe's Pub, 12 Main St"></label>
+    <label class="field"><span>Vouchers good for (days)</span><input class="input" type="number" name="vdays" min="1" max="365" value="30"></label>
     <label class="check full"><input type="checkbox" name="private"> <b>Private:</b> invite only, not on the public list (team night, customer event)</label>
     <label class="field full"><span>Only for emails ending in (optional, e.g. yourcompany.com)</span><input class="input" name="domain" maxlength="80" placeholder="leave empty for anyone"></label>
     <label class="check full"><input type="checkbox" name="test"> <b>Test run:</b> bots allowed, hidden from the public list, claims marked TEST</label>
@@ -223,7 +226,7 @@ $('#out').addEventListener('click', (e) => {
       pid: sget('pid'), token: sget('token'), logo,
       settings: { name: fd.get('name'), maxPlayers: Number(fd.get('max')) || 90, levelMinutes: Number(fd.get('lvl')) || 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'hand', public: true },
       sponsor: { name: fd.get('sname'), venue: slug(fd.get('venue')), url: fd.get('url'), about: fd.get('about'), prizes: [fd.get('p1'), fd.get('p2'), fd.get('p3')], value: Number(fd.get('value')),
-        charity: !!fd.get('charity'), adText: fd.get('adText'), offer: fd.get('offer'), optIn: !!fd.get('optIn'), test: !!fd.get('test'), private: !!fd.get('private'), domain: fd.get('domain'), startAt: new Date(fd.get('start')).getTime(), excluded: String(fd.get('excl') || '').toUpperCase().split(/[^A-Z]+/).filter((x) => STATES.includes(x)) },
+        charity: !!fd.get('charity'), adText: fd.get('adText'), offer: fd.get('offer'), optIn: !!fd.get('optIn'), voucher: !!fd.get('voucher'), redeemAt: fd.get('redeemAt'), voucherDays: Number(fd.get('vdays')) || 30, test: !!fd.get('test'), private: !!fd.get('private'), domain: fd.get('domain'), startAt: new Date(fd.get('start')).getTime(), excluded: String(fd.get('excl') || '').toUpperCase().split(/[^A-Z]+/).filter((x) => STATES.includes(x)) },
     };
     const r = await fetch('/api/admin/sponsored', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));

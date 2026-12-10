@@ -278,6 +278,9 @@ function route() {
   if (tv) return import('./tv.js').then((m) => { tvMod = m; m.openTVPath(tv[1], H); });
   if (/^\/tv\/?$/.test(location.pathname)) return import('./tv.js').then((m) => { tvMod = m; m.openTVHome(H); });
   // A bar's poker-night report: opened from the private link we send the bar, no sign-in.
+  // A prize voucher (the link is the key, no sign-in): /v/CODE/TOKEN, shown to the staff at the sponsor.
+  const vo = location.pathname.match(/^\/v\/([A-Z0-9]{6})\/([a-f0-9]{24})\/?$/i);
+  if (vo) return import('./voucher.js').then((m) => m.openVoucher(vo[1].toUpperCase(), vo[2].toLowerCase(), H));
   const rp = location.pathname.match(/^\/report\/([a-z0-9-]{3,40})\/?$/i);
   if (rp) return import('./report.js').then((m) => m.openReport(rp[1].toLowerCase(), H));
   // The game lives at /play (and /t/…, /m/…); abesden.com/ is the marketing home (tools/site.mjs).
@@ -1586,7 +1589,10 @@ const TOURNEY = {
     } else if (T.status === 'finished') {
       const w = T.places.find((p) => p.place === 1);
       main = `<h2 class="row">${icon('trophy')} ${esc(w ? w.name : '')} wins!</h2><p class="muted" style="margin-top:0">${total} players. ${me.place ? `You finished <b>${ordinal(me.place)}</b>.` : ''}</p>`;
-      if (me.claim === 'sent') main += `<div class="claimdone">${icon('gift')} <span>We have your prize details and emailed you a copy. We'll be in touch to arrange it.</span></div>`;
+      if (me.claim && sp.voucher) main += me.voucher
+        ? `<a class="vprize" href="/v/${T.id}/${me.voucher}"><span class="vp-ic">${icon('gift')}</span><span><small>Your prize</small><b>${esc(sp.prizes[me.place - 1])}</b><em>Show this voucher at ${esc(sp.redeemAt || sp.name)}. We emailed you the link too.</em></span><span class="vp-go">Show my voucher</span></a>`
+        : `<div class="vprize"><span class="vp-ic">${icon('gift')}</span><span><small>You won</small><b>${esc(sp.prizes[me.place - 1])}</b><em>A voucher to use at ${esc(sp.redeemAt || sp.name)}, good for ${sp.voucherDays} days.</em></span><button class="btn primary" data-do="claim">Get my voucher</button></div>`;
+      else if (me.claim === 'sent') main += `<div class="claimdone">${icon('gift')} <span>We have your prize details and emailed you a copy. We'll be in touch to arrange it.</span></div>`;
       else if (me.claim === 'open') main += `<form id="claimform" class="claim"><h3>${icon('gift')} Claim your prize: ${esc(sp.prizes[me.place - 1])}</h3>
           ${sp.charity ? `<label class="field"><span>Charity to receive it (a US registered charity)</span><input class="input" id="cch" maxlength="120" required placeholder="e.g. your local animal shelter"></label>` : ''}
           <label class="field"><span>Your legal name</span><input class="input" id="cname" maxlength="80" required autocomplete="name" value="${esc(profName())}"></label>

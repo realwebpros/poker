@@ -63,6 +63,7 @@ export async function openReport(slug, helpers) {
           <div><b>${last.returning}</b><span>came back</span></div>
           <div><b>${last.avgMinutes}<small> min</small></b><span>stayed on average</span></div>
           ${last.sponsor ? `<div><b>${last.messageViews}</b><span>times ${esc(last.sponsor)} was seen on a phone</span></div>` : ''}
+          ${last.vouchers?.issued ? `<div><b>${last.vouchers.used}<small> of ${last.vouchers.issued}</small></b><span>prize vouchers used here so far</span></div>` : ''}
         </div>
         ${last.top.length ? `<div class="rp-top">${last.top.map((p) => `<span>${['🥇', '🥈', '🥉'][p.place - 1] || ''} ${esc(p.name)}</span>`).join('')}</div>` : ''}
         <div class="rp-sales">
@@ -89,6 +90,7 @@ export async function openReport(slug, helpers) {
         <div><b>${T.uniquePlayers}</b><span>different people</span></div>
         <div><b>${T.regulars}</b><span>regulars (3+ nights)</span></div>
         <div><b>${T.playerHours}</b><span>hours of play</span></div>
+        ${T.vouchersIssued ? `<div><b>${T.vouchersUsed}<small> of ${T.vouchersIssued}</small></b><span>prize vouchers used (winners back in)</span></div>` : ''}
         <div><b>${T.avgLift == null ? '–' : (T.avgLift >= 0 ? '+' : '−') + money(Math.abs(T.avgLift))}</b><span>sales vs a typical night${T.salesNights ? `, average of ${T.salesNights}` : ''}</span></div>
       </div>
       <p class="rp-foot">Player counts leave out house bots and test runs. “Came back” means the same person (by their sign-in) played an earlier night here. <a href="#" id="print">Print or save as PDF</a></p>
@@ -123,6 +125,7 @@ function sampleData() {
     const code = 'SAMP0' + i;
     nights.push({ code, name: 'Tuesday Hold’em', status: 'finished', sponsor: 'Hometown Brewing', startedAt: +start, endedAt: +start + (110 + i * 4) * 60000,
       players: keys.map((k, j) => ({ k, minutes: 55 + ((j * 37 + i * 11) % 75) })), optIns: 2 + i, messageViews: n * 9 + i * 3, minutes: 0,
+      vouchers: { issued: 3, used: i === counts.length - 1 ? 1 : i % 3 === 1 ? 2 : 3 },
       top: [1, 2, 3].map((place) => ({ place, name: names[(i * 5 + place * 3) % names.length] })) });
     sales.nights[code] = 1400 + n * 36 + ((i * 97) % 140) - 70;
   });

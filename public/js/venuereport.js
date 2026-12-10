@@ -12,7 +12,7 @@ export function venueReport(nights, sales = { nights: {} }, { test = false } = {
     const s = sales.nights?.[n.code];
     return { code: n.code, name: n.name, sponsor: n.sponsor, status: n.status, test: n.test, startedAt: n.startedAt, endedAt: n.endedAt,
       players: keys.length, newPlayers: keys.length - back, returning: back, avgMinutes: avg, playerHours: Math.round(n.players.reduce((a, p) => a + p.minutes, 0) / 6) / 10,
-      optIns: n.optIns || 0, messageViews: n.messageViews || 0, minutes: n.minutes || 0, top: n.top || [],
+      optIns: n.optIns || 0, messageViews: n.messageViews || 0, minutes: n.minutes || 0, top: n.top || [], vouchers: n.vouchers || null,
       sales: s ?? null, lift: s != null && sales.baseline != null ? s - sales.baseline : null };
   });
   const withSales = out.filter((n) => n.lift != null);
@@ -23,6 +23,7 @@ export function venueReport(nights, sales = { nights: {} }, { test = false } = {
       nights: out.length, uniquePlayers: seen.size, regulars: [...seen.values()].filter((c) => c >= 3).length,
       avgPlayers: out.length ? Math.round(out.reduce((a, n) => a + n.players, 0) / out.length * 10) / 10 : 0,
       playerHours: Math.round(out.reduce((a, n) => a + n.playerHours, 0) * 10) / 10,
+      vouchersIssued: out.reduce((a, n) => a + (n.vouchers?.issued || 0), 0), vouchersUsed: out.reduce((a, n) => a + (n.vouchers?.used || 0), 0),
       salesNights: withSales.length, avgLift: withSales.length ? Math.round(withSales.reduce((a, n) => a + n.lift, 0) / withSales.length) : null,
     },
   };

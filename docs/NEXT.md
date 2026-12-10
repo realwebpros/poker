@@ -31,3 +31,9 @@
 
 ## 2026-12-04
 Listed on webpros.net/work (Free public sites card: web, phone app, bar TV; "Free · play chips only, no gambling").
+
+## Sponsorship, streamlined (12-10)
+- [x] Show-this-screen vouchers (12-10).
+- [ ] Sponsor a game page: sponsor picks game + prizes + logo, pays by Stripe; game sets itself up.
+- [ ] Digital gift cards via Tremendous (Amazon, Visa, restaurants; winner picks). Needs Scott's Tremendous account + test key.
+- [ ] Track each winner's yearly prize total ($600 -> 1099).

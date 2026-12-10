@@ -17,7 +17,8 @@ const txt = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').replace
 const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const lobbyOf = (env) => env.LOBBY.get(env.LOBBY.idFromName('lobby'));
 const lpost = async (env, path, body) => (await lobbyOf(env).fetch('https://lobby' + path, { method: 'POST', body: JSON.stringify(body) })).json();
-const isTestKey = (env) => /^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY || '');
+// Test mode: a sk_test_ key, or STRIPE_MODE=test (older Stripe keys like sk_0G7a... don't say test in the name).
+const isTestKey = (env) => env.STRIPE_MODE === 'test' || /^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY || '');
 
 function cleanOrder(b) {
   const o = {

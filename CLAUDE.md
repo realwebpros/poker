@@ -79,6 +79,7 @@ Renamed Abe’s Den 12-03. Logo since 12-09: "Your hand" (two aces + a face on f
   (start when full, replaced at once); results -> Members `/results` -> `rk:email`; `/api/rankings`. Only admins start games.
   Test `test/house.mjs`.
 - Prize vouchers (12-10): `sponsor.voucher` -> claim issues `M.vouchers[token]`, page `/v/CODE/TOKEN` (`public/js/voucher.js`), staff hold to mark used. Test `VOUCHER=1 node test/sponsored.mjs`.
+- Sponsor a game (12-10): `/sponsors/start/` -> `src/sponsor.js` (Stripe Checkout, confirm + signed webhook -> idempotent `finish`, `PLANS`), Lobby `so:`/`vr:`. Test `node test/sponsor-self.mjs`.
 - Lobby registry: tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT.md`.

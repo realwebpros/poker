@@ -340,7 +340,7 @@ const sponsors = page({
     <span class="pill">Sponsors wanted</span>
     <h1>Put your name<br>on <span class="accent">game night.</span></h1>
     <p class="lead">Local businesses put up a prize for a free tournament at a bar, a company team night or a charity game. In return, a room full of people sees your name for two hours, on the big screen and on their own phones.</p>
-    <div class="ctas"><a class="btn big primary" href="#ask">Sponsor a game</a><a class="btn big ghost" href="/bars/">See the bar side →</a></div>
+    <div class="ctas"><a class="btn big primary" href="/sponsors/start/">Sponsor a game</a><a class="btn big ghost" href="/bars/">See the bar side →</a></div>
   </div>
   <div class="hero-art">${phoneTable(spCard)}</div>
 </section>
@@ -360,10 +360,114 @@ const sponsors = page({
   </ul>
 </section>
 <section class="price" id="ask">
-  <div><h2>Sponsors wanted.</h2><p>Tell us your business, your area and the kind of game you want. During the pilot there is no fee to sponsor: you provide the prize, we do the rest.</p></div>
-  <a class="btn big primary" href="/contact/?about=sponsor">Sponsor a game</a>
+  <div><h2>Set it up in five minutes.</h2><p>Pick a night, name the prizes, pay by card. Your game, its TV address and your private report link arrive by email right away. Prizes are vouchers used at your place, so every winner comes back through your door. Something bigger in mind? <a href="/contact/?about=sponsor">Talk to us.</a></p></div>
+  <a class="btn big primary" href="/sponsors/start/">Sponsor a game</a>
 </section>
 <p class="legal">Every sponsored game is free to enter with no purchase necessary, and runs under official rules. Play chips only: Abe’s Den is not gambling. Winners must be 18 or older; some states are excluded where the rules require it.</p>`,
+});
+
+// ---------- sponsor a game, self-serve (src/sponsor.js): form -> Stripe Checkout -> /sponsors/thanks/ ----------
+const sponsorStart = page({
+  path: '/sponsors/start/', title: 'Sponsor a game · Abe’s Den',
+  desc: 'Sponsor a free Hold’em game night: pick a night, name the prizes, pay by card. Your game is ready in minutes.',
+  body: `
+<section class="contact spx">
+  <div class="ct-copy"><span class="pill">Sponsor a game</span><h1>Your name on <span class="accent">game night.</span></h1>
+    <p class="lead">Pick a night, name the prizes, pay by card. The game sets itself up and the links land in your inbox right away.</p>
+    <ul class="ticks">
+      <li><b>Free for players, always.</b> You pay for the game night, never for a chance to win.</li>
+      <li><b>Prizes are vouchers at your place.</b> The winner shows it on their phone, your staff hold a button to mark it used. Every winner walks back in.</li>
+      <li><b>Your logo and offer</b> on the bar TV, the winner screen and every player’s phone at each blind level.</li>
+      <li><b>A private report:</b> players, hours played, times your name was seen, vouchers used.</li>
+    </ul>
+    <p class="fine">Players sign in and play on their phones from anywhere in the US. Put your TV address on a screen at your place and the room plays together.</p></div>
+  <form class="ct-form" id="sf" novalidate>
+    <div class="sp-test" id="sptest" hidden>Test mode: use card 4242 4242 4242 4242, any future date, any CVC. No real money moves, and the game is a hidden test run.</div>
+    <fieldset class="sp-plans" id="plans"><legend>Package</legend><p class="muted">Loading prices…</p></fieldset>
+    <div class="ct-two"><label>Business name<input name="business" maxlength="60" autocomplete="organization" required></label>
+      <label>Your email<input name="email" type="email" maxlength="120" autocomplete="email" required></label></div>
+    <div class="ct-two"><label><span>Website <small>(optional)</small></span><input name="url" maxlength="200" placeholder="https://"></label>
+      <label><span>Phone <small>(optional)</small></span><input name="phone" type="tel" maxlength="30" autocomplete="tel"></label></div>
+    <div class="ct-two"><label>First game starts<input name="start" type="datetime-local" required></label>
+      <label><span>Game name <small>(optional)</small></span><input name="game" maxlength="60" placeholder="e.g. Tuesday Poker Night"></label></div>
+    <label><span>Your logo <small>(square works best, optional)</small></span><input name="logo" type="file" accept="image/*"></label>
+    <div class="sp-prizes"><b>Prizes</b> <small>(what winners get at your place, e.g. a $50 bar tab)</small>
+      <div class="ct-two three"><input name="p1" maxlength="120" placeholder="1st place" required><input name="p2" maxlength="120" placeholder="2nd (optional)"><input name="p3" maxlength="120" placeholder="3rd (optional)"></div></div>
+    <div class="ct-two"><label>Winners use their voucher at<input name="redeemAt" maxlength="80" placeholder="e.g. Joe’s Pub, 12 Main St" required></label>
+      <label><span>Total prize value ($) <small>(for the rules)</small></span><input name="value" type="number" min="0" max="100000" step="1" required></label></div>
+    <label><span>Your offer <small>(shown to every player when they go out, optional)</small></span><input name="offer" maxlength="240" placeholder="e.g. Half-price wings until 9pm with this screen"></label>
+    <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+    <label class="sp-agree"><input type="checkbox" name="agree"> <span>I’ll honor the vouchers for 30 days, and I agree to the <a href="/terms#sponsors" target="_blank">sponsor terms</a>.</span></label>
+    <p class="ct-err" id="serr" hidden></p>
+    <button class="btn big primary" type="submit" id="sbtn">Continue to payment</button>
+    <p class="fine">Payment by card through Stripe. Your statement says WEB PROS ABES DEN.</p>
+  </form>
+</section>`,
+  script: `<script>
+const f = document.getElementById('sf'), err = document.getElementById('serr'), btn = document.getElementById('sbtn');
+const pad = (n) => String(n).padStart(2, '0');
+const d = new Date(Date.now() + 2 * 86400000); d.setHours(19, 0, 0, 0);
+f.start.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T19:00';
+f.business.addEventListener('input', () => { if (!f.redeemAt.dataset.touched) f.redeemAt.value = f.business.value; });
+f.redeemAt.addEventListener('input', () => { f.redeemAt.dataset.touched = 1; });
+fetch('/api/sponsor/plans').then((r) => r.json()).then((j) => {
+  document.getElementById('plans').innerHTML = '<legend>Package</legend>' + Object.entries(j.plans).map(([k, p], i) =>
+    '<label class="sp-plan"><input type="radio" name="plan" value="' + k + '"' + (i === 0 ? ' checked' : '') + '><span><b>' + p.label + '</b><em>$' + (p.cents / 100).toFixed(0) + '</em><small>' + (p.nights > 1 ? '$' + (p.cents / 100 / p.nights).toFixed(2).replace('.00', '') + ' a night, same time each week' : 'One tournament, as many as 90 players') + '</small></span></label>').join('');
+  document.getElementById('sptest').hidden = !j.test;
+  if (!j.ready) { err.innerHTML = 'Card payments are not switched on yet. <a href="/contact/?about=sponsor">Write to us</a> and we will set your game up by hand.'; err.hidden = false; btn.disabled = true; }
+});
+async function shrink(file) {
+  if (!file || !file.size) return null;
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 256 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  let u = c.toDataURL('image/png'); if (u.length > 190000) u = c.toDataURL('image/jpeg', 0.85);
+  return u;
+}
+f.onsubmit = async (e) => {
+  e.preventDefault();
+  err.hidden = true; btn.disabled = true; btn.textContent = 'One moment…';
+  try {
+    const fd = new FormData(f), body = Object.fromEntries(fd);
+    delete body.logo;
+    body.logo = await shrink(fd.get('logo')).catch(() => null);
+    body.startAt = new Date(fd.get('start')).getTime();
+    body.agree = !!fd.get('agree');
+    body.tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const r = await fetch('/api/sponsor/checkout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.url) throw new Error(j.error || 'Could not start the payment. Please try again.');
+    location.href = j.url;
+  } catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Continue to payment'; }
+};
+</script>`,
+});
+
+const sponsorThanks = page({
+  path: '/sponsors/thanks/', title: 'You’re set up · Abe’s Den', desc: 'Your sponsored game night on Abe’s Den.',
+  head: '<meta name="robots" content="noindex">',
+  body: `
+<section class="spdone"><div class="ct-done" id="td"><h2>Setting up your game…</h2><p>This takes a few seconds.</p></div></section>`,
+  script: `<script>
+const q = new URLSearchParams(location.search), box = document.getElementById('td');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const when = (t) => new Date(t).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+async function go(tries) {
+  const r = await fetch('/api/sponsor/confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ o: q.get('o'), s: q.get('s') }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 409 && tries < 10) return setTimeout(() => go(tries + 1), 2000);
+  if (!r.ok) { box.innerHTML = '<h2>Almost.</h2><p>' + esc(j.error || 'Something went wrong.') + '</p><p>We have your payment. <a href="/contact/?about=sponsor">Write to us</a> if the email doesn’t arrive in a few minutes.</p>'; return; }
+  const o = location.origin, rep = o + '/report/' + j.venue + '#k=' + j.key;
+  box.innerHTML = (j.test ? '<div class="sp-test">TEST RUN: hidden from the public list.</div>' : '') +
+    '<h2>You’re set up.</h2><p>We emailed you all of this too. Keep that email: the report link is private.</p>' +
+    '<div class="sp-links">' + j.codes.map((c, i) => '<a href="/m/' + c.code + '" target="_blank"><small>' + (j.codes.length > 1 ? 'Night ' + (i + 1) : 'Your game') + '</small><b>' + when(c.startAt) + '</b><span>' + o.replace('https://', '') + '/m/' + c.code + '</span></a>').join('') +
+    '<a href="/tv/' + j.venue + '" target="_blank"><small>TV address (put it on a screen at your place)</small><b>' + o.replace('https://', '') + '/tv/' + j.venue + '</b><span>Always shows your current or next game</span></a>' +
+    '<a href="' + esc(rep) + '" target="_blank"><small>Your private report</small><b>Players, hours, vouchers used</b><span>Fills in after each night</span></a></div>' +
+    '<p class="fine">Share the game link with your customers. Winners get a voucher to show your staff; they hold the button on it to mark it used.</p>';
+}
+if (q.get('o') && q.get('s')) go(0); else box.innerHTML = '<h2>Nothing to show.</h2><p>This page opens after a payment.</p>';
+</script>`,
 });
 
 // ---------- contact: every message becomes a ticket (kept in /admin) and is emailed on ----------
@@ -440,9 +544,11 @@ for (const [file, html] of docs) writeFileSync(PUB + file + '.html', html);
 // Old address: /welcome/ was the home page until 12-09.
 mkdirSync(PUB + 'welcome', { recursive: true });
 writeFileSync(PUB + 'welcome/index.html', '<!DOCTYPE html><meta charset="utf-8"><link rel="canonical" href="https://abesden.com/"><meta http-equiv="refresh" content="0; url=/"><script>location.replace(\'/\' + location.hash)</script><a href="/">Abe’s Den</a>');
+mkdirSync(PUB + 'sponsors/start', { recursive: true }); mkdirSync(PUB + 'sponsors/thanks', { recursive: true });
+writeFileSync(PUB + 'sponsors/start/index.html', sponsorStart); writeFileSync(PUB + 'sponsors/thanks/index.html', sponsorThanks);
 for (const [dir, html] of [['contact', contact], ['friends', friends], ['teams', teams], ['bars', bars], ['sponsors', sponsors]]) {
   mkdirSync(PUB + dir, { recursive: true });
   writeFileSync(PUB + dir + '/index.html', html);
 }
-writeFileSync(PUB + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'contact/', 'friends/', 'teams/', 'bars/', 'sponsors/', 'fair'].map((p) => `  <url><loc>https://abesden.com/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+writeFileSync(PUB + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'contact/', 'friends/', 'teams/', 'bars/', 'sponsors/', 'sponsors/start/', 'fair'].map((p) => `  <url><loc>https://abesden.com/${p}</loc></url>`).join('\n')}\n</urlset>\n`);
 console.log('site: home, contact, friends, teams, bars, sponsors, fair, verify, terms, rules, share, sitemap');

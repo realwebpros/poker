@@ -195,3 +195,19 @@ picker. Before this the TV only showed the brand when there was no sponsor. Shot
 - Bar report counts vouchers issued/used ("winners back in"); a voucher night stays live in the report until vouchers lapse.
 - Official rules gain a voucher paragraph (no cash value, once, within N days). Test: `VOUCHER=1 node test/sponsored.mjs`.
 - Why: Scott asked to streamline sponsorship. Next steps discussed: sponsors self-serve + Stripe, then Tremendous gift cards.
+
+## 2026-12-10: Sponsor a game, self-serve with Stripe
+- `/sponsors/start/`: package ($49 one night, $149 four weekly nights: `PLANS` in `src/sponsor.js`), business, email,
+  first start time, logo (shrunk to 256 px in the browser), 1-3 prizes, where vouchers are used, value, offer, agree box.
+  Prizes are always vouchers at the sponsor's place, so we never handle prize money.
+- `/api/sponsor/checkout` stores the order in the Lobby (`so:ID`, logo `sol:ID`), reserves a TV address nobody has
+  (`/venue-free`: joes-pub, joes-pub-2 ...; `vr:` rows) and opens Stripe Checkout (suffix ABES DEN).
+- Paid: `/sponsors/thanks/` -> `/api/sponsor/confirm` (reads the session from Stripe) AND the signed webhook
+  `/api/stripe/webhook` both run `finish()`: Lobby `/so-take` lets one finisher through, makes the night(s) with
+  `makeSponsored` (shared with the admin form now), a venue report key, emails the sponsor (game links, TV address,
+  private report) and the team. A Stripe TEST key makes every game a hidden test run.
+- Terms gain "For sponsors" (#sponsors). Test: `node test/sponsor-self.mjs` (DEV, `.dev.vars` STRIPE_SECRET_KEY=sk_test_dev
+  skips Stripe; the test signs its own webhooks with whsec_localtest123).
+- Keys: `~/forclaude/abesden-stripe.sh` (Scott runs it; reading Web Pros Stripe secrets is his to OK).
+- Same day: closing a house table in /admin left no replacement (the Lobby still held its code); `/forget` now drops
+  it from `house` and refills, and a house table missing over 2 min is remade.

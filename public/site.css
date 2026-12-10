@@ -262,3 +262,26 @@ body.sharecard { margin: 0; width: 1200px; height: 630px; overflow: hidden; back
 .fc-bubble small { display: block; font-weight: 600; font-size: 12px; color: #5b554c; }
 .fc-talk { position: absolute; right: -14px; bottom: -18px; display: flex; align-items: center; gap: 8px; background: #a32638; color: #fff; font-weight: 800; font-size: 16px; border-radius: 999px; padding: 12px 20px; box-shadow: 0 12px 26px rgba(163,38,56,.4); }
 @media (max-width: 900px) { .faces { grid-template-columns: 1fr; } .fc-bubble { left: 8px; } .fc-talk { right: 8px; } }
+
+/* sponsor a game (12-10) */
+.spx h1 { font-size: clamp(48px, 6.5vw, 88px); }
+.spx .fine, .spdone .fine { color: var(--ink-2); font-size: 14.5px; }
+.sp-test { background: #fff4d6; border: 1px solid #f0d58a; border-radius: 12px; padding: 10px 12px; font-weight: 600; font-size: 14.5px; }
+.sp-plans { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sp-plans legend { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+.ct-form label.sp-plan { display: block; cursor: pointer; }
+.sp-plan input { position: absolute; opacity: 0; width: 1px; }
+.sp-plan > span { display: grid; gap: 2px; border: 1.5px solid var(--line); border-radius: 16px; padding: 14px; background: var(--paper); height: 100%; }
+.sp-plan b { font-size: 15.5px; } .sp-plan em { font: 900 30px 'Inter Tight', Inter, sans-serif; font-style: normal; color: var(--red); } .sp-plan small { color: var(--ink-2); font-weight: 500; }
+.sp-plan input:checked + span { border-color: var(--red); background: #fff; box-shadow: 0 0 0 3px rgba(163,38,56,.15); }
+.sp-plan input:focus-visible + span { outline: 2px solid var(--red); }
+.sp-prizes { display: grid; gap: 6px; } .sp-prizes small { color: var(--ink-2); }
+.ct-two.three { grid-template-columns: 1fr 1fr 1fr; }
+.ct-form label.sp-agree { display: flex; gap: 10px; align-items: flex-start; font-weight: 500; }
+.ct-form label.sp-agree input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.spdone { max-width: 720px; margin: 0 auto; }
+.sp-links { display: grid; gap: 10px; }
+.sp-links a { display: grid; gap: 2px; text-decoration: none; color: var(--ink); border: 1.5px solid var(--line); border-radius: 16px; padding: 14px 16px; background: var(--paper); }
+.sp-links a:hover { border-color: var(--red); }
+.sp-links small { color: var(--ink-2); font-weight: 600; } .sp-links b { font-size: 18px; } .sp-links span { color: var(--felt); font-size: 14px; word-break: break-all; }
+@media (max-width: 860px) { .sp-plans, .ct-two.three { grid-template-columns: 1fr; } }

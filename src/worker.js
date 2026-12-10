@@ -7,6 +7,7 @@ import { Tourney, cleanVenue } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
 import { googleEmail } from './google.js';
 import { venueReport } from '../public/js/venuereport.js';
+import { sponsorRoute, makeSponsored } from './sponsor.js';
 
 export { Table, Tourney, Members };
 
@@ -203,20 +204,8 @@ export default {
       b.sponsor = b.sponsor || {};
       const venue = cleanVenue(b.sponsor.venue) || cleanVenue(b.sponsor.name);
       b.sponsor.venue = venue;
-      for (let tries = 0; tries < 5; tries++) {
-        const code = newCode();
-        const t = await env.TABLE.get(env.TABLE.idFromName(code)).fetch('https://table/info');
-        if (t.status !== 404) continue;
-        const r = await env.TOURNEY.get(env.TOURNEY.idFromName(code)).fetch('https://tourney/init', {
-          method: 'POST', body: JSON.stringify({ code, pid, tokenHash, settings: b.settings || {}, sponsor: b.sponsor || {}, logo: b.logo || null }),
-        });
-        if (r.status !== 200) continue;
-        // The venue's fixed TV address now finds this one too.
-        if (venue) await env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/venue-add', { method: 'POST',
-          body: JSON.stringify({ slug: venue, name: String(b.sponsor.name || '').slice(0, 60), code, startAt: Number(b.sponsor.startAt) || 0 }) });
-        return json({ code, venue });
-      }
-      return json({ error: 'Could not make the tournament, try again' }, 503);
+      try { return json({ code: await makeSponsored(env, { newCode, pid, tokenHash, settings: b.settings, sponsor: b.sponsor, logo: b.logo }), venue }); }
+      catch { return json({ error: 'Could not make the tournament, try again' }, 503); }
     }
     const av = path.match(/^\/api\/admin\/tourney\/([A-Z0-9]{6})$/i);
     if (av) return env.TOURNEY.get(env.TOURNEY.idFromName(av[1].toUpperCase())).fetch('https://tourney/admin-view');
@@ -273,6 +262,11 @@ export default {
     const vn = path.match(/^\/api\/venue\/([a-z0-9-]{3,40})$/i);
     if (vn) return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/venue?slug=' + vn[1].toLowerCase());
 
+    if (path.startsWith('/api/sponsor/') || path === '/api/stripe/webhook') {
+      const r = await sponsorRoute(request, env, url, { newCode });
+      if (r) return r;
+    }
+    if (path === '/api/admin/sponsor-orders') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/so-list');
     if (path === '/api/rankings') {
       const period = url.searchParams.get('period') === 'all' ? 'all' : 'month';
       return env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/rankings', { method: 'POST', body: JSON.stringify({ period, pid: request.headers.get('x-pid') || '' }) });
@@ -306,7 +300,9 @@ export class Lobby extends DurableObject {
     for (const t of HOUSE) {
       const cur = house[t.key] && tables[house[t.key].code];
       const fresh = house[t.key] && now - house[t.key].made < 30 * 24 * 3600 * 1000;
-      if (fresh && (!cur || cur.status === 'waiting')) continue; // still signing up (or just made, no report yet)
+      const justMade = house[t.key] && now - house[t.key].made < 120000;
+      if (fresh && (cur ? cur.status === 'waiting' : justMade)) continue; // still signing up (or just made, no report yet)
+      // gone from the list (closed in /admin, or lost) for over 2 minutes: make a new one
       const settings = { mode: 'tourney', name: t.name, maxSeats: t.maxSeats, startStack: t.startStack, bb: t.bb, levelMinutes: t.levelMinutes,
         startWhen: t.maxSeats, public: true, turnSeconds: 30, proofs: 'hand' };
       const pid = randomHexLocal(10), tokenHash = await sha256Hex(randomHexLocal(24)); // nobody's: a house table has no host
@@ -355,6 +351,10 @@ export class Lobby extends DurableObject {
       const tables = (await this.ctx.storage.get('tables')) || {};
       for (const id of ids) delete tables[id];
       await this.ctx.storage.put('tables', tables);
+      const house = (await this.ctx.storage.get('house')) || {}; // an open tournament closed by mistake: open a new one now
+      let hit = false;
+      for (const k of Object.keys(house)) if (ids.includes(house[k].code)) { delete house[k]; hit = true; }
+      if (hit) { await this.ctx.storage.put('house', house); await this.ensureHouse(); }
       return json({ ok: true });
     }
     if (url.pathname === '/venue-add') {
@@ -366,6 +366,41 @@ export class Lobby extends DurableObject {
       await this.ctx.storage.put('v:' + slug, v);
       return json({ ok: true });
     }
+    // ----- self-serve sponsor orders (src/sponsor.js): so:ID, logo in sol:ID -----
+    if (url.pathname === '/venue-free') { // a TV address nobody has yet: joes-pub, joes-pub-2, ...
+      const { slug } = await request.json();
+      for (let i = 1; i < 50; i++) {
+        const s = i === 1 ? slug : `${slug.slice(0, 36)}-${i}`;
+        if (!(await this.ctx.storage.get('v:' + s)) && !(await this.ctx.storage.get('vr:' + s))) { await this.ctx.storage.put('vr:' + s, Date.now()); return json({ slug: s }); }
+      }
+      return json({ slug: `${slug.slice(0, 30)}-${randomHexLocal(4)}` });
+    }
+    if (url.pathname === '/so-put') {
+      const { order, logo } = await request.json();
+      await this.ctx.storage.put({ ['so:' + order.id]: { ...order, status: 'pending', at: Date.now() }, ...(logo ? { ['sol:' + order.id]: logo } : {}) });
+      return json({ ok: true });
+    }
+    if (url.pathname === '/so-take') { // one finisher at a time: pending -> making
+      const { id } = await request.json();
+      const o = await this.ctx.storage.get('so:' + id);
+      if (!o) return json({ error: 'No such order' });
+      if (o.status === 'done') return json({ done: o.done });
+      if (o.status === 'making' && Date.now() - o.taking < 60000) return json({ error: 'Already being set up, try again in a moment' });
+      o.status = 'making'; o.taking = Date.now();
+      await this.ctx.storage.put('so:' + id, o);
+      return json({ order: o, logo: (await this.ctx.storage.get('sol:' + id)) || null });
+    }
+    if (url.pathname === '/so-done' || url.pathname === '/so-undo') {
+      const { id, done } = await request.json();
+      const o = await this.ctx.storage.get('so:' + id);
+      if (o) await this.ctx.storage.put('so:' + id, url.pathname === '/so-done' ? { ...o, status: 'done', done, paidAt: Date.now() } : { ...o, status: 'pending' });
+      return json({ ok: true });
+    }
+    if (url.pathname === '/so-list') {
+      const rows = [...(await this.ctx.storage.list({ prefix: 'so:' })).values()].sort((a, b) => b.at - a.at).slice(0, 100);
+      return json({ orders: rows.map(({ tz, ...o }) => o) });
+    }
+    if (url.pathname === '/contact-to-get') return json({ to: (await this.ctx.storage.get('contactTo')) || null });
     // ----- contact tickets -----
     if (url.pathname === '/ticket-add') {
       const t = await request.json();

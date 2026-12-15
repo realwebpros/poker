@@ -36,5 +36,5 @@ Listed on webpros.net/work (Free public sites card: web, phone app, bar TV; "Fre
 - [x] Show-this-screen vouchers (12-10).
 - [x] Sponsor a game page with Stripe (12-10, TEST mode). Go live: live key + new webhook; Scott to confirm $49/$149.
 - [ ] /admin card listing sponsor orders (API `/api/admin/sponsor-orders` exists).
-- [ ] Digital gift cards via Tremendous (Amazon, Visa, restaurants; winner picks). Needs Scott's Tremendous account + test key.
+- [ ] ON HOLD (12-15, Scott: "a huge hassle just to help people out"): digital gift cards via Tremendous. Terms checked 12-15: no contest/prize wording; their banned list has "Internet Gambling Entities" (defined by taking player money, which we never do) and "Money transmitter"; the platform terms require a license to pay out other businesses' money, so Web Pros would have to be the prize giver (sponsor buys a package, we pay prizes as our own cost). Before any build: lawyer, plus a written OK from Tremendous. Catalog can exclude Visa; charity option exists; W-9 collection built in; sandbox keys free.
 - [ ] Track each winner's yearly prize total ($600 -> 1099).

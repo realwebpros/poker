@@ -1477,6 +1477,8 @@ const TABLE = {
 // ======================================================================
 // BIG TOURNAMENT (many tables): sign up, standings, the clock, your table
 // ======================================================================
+const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const profName = () => { const p = member()?.profile; return p ? `${p.first} ${p.last}` : ''; };
 const profAddress = () => { const p = member()?.profile; return p ? [p.street, p.street2, `${p.city}, ${p.state === 'XX' ? '' : p.state + ' '}${p.zip}`, p.state === 'XX' ? p.country : ''].filter(Boolean).join('\n') : ''; };
 
@@ -1602,13 +1604,17 @@ const TOURNEY = {
       if (me.claim && sp.voucher) main += me.voucher
         ? `<a class="vprize" href="/v/${T.id}/${me.voucher}"><span class="vp-ic">${icon('gift')}</span><span><small>Your prize</small><b>${esc(sp.prizes[me.place - 1])}</b><em>Show this voucher at ${esc(sp.redeemAt || sp.name)}. We emailed you the link too.</em></span><span class="vp-go">Show my voucher</span></a>`
         : `<div class="vprize"><span class="vp-ic">${icon('gift')}</span><span><small>You won</small><b>${esc(sp.prizes[me.place - 1])}</b><em>A voucher to use at ${esc(sp.redeemAt || sp.name)}, good for ${sp.voucherDays} days.</em></span><button class="btn primary" data-do="claim">Get my voucher</button></div>`;
-      else if (me.claim === 'sent') main += `<div class="claimdone">${icon('gift')} <span>We have your prize details and emailed you a copy. We'll be in touch to arrange it.</span></div>`;
+      else if (me.claim === 'sent') main += `<div class="claimdone">${icon('gift')} <span>${sp.cash ? `Claimed! ${esc(sp.name)} will send your prize within 14 days. We emailed you a copy.` : `We have your prize details and emailed you a copy. We'll be in touch to arrange it.`}</span></div>`;
       else if (me.claim === 'open') main += `<form id="claimform" class="claim"><h3>${icon('gift')} Claim your prize: ${esc(sp.prizes[me.place - 1])}</h3>
           ${sp.charity ? `<label class="field"><span>Charity to receive it (a US registered charity)</span><input class="input" id="cch" maxlength="120" required placeholder="e.g. your local animal shelter"></label>` : ''}
+          ${sp.cash ? `<label class="field"><span>How should ${esc(sp.name)} pay you?</span><input class="input" id="cpay" maxlength="120" required placeholder="Venmo @you, PayPal, Zelle, or check" value="${esc(lsGet('ad-payto'))}"></label>` : ''}
+          ${profName().trim() && profAddress().trim() ? `<div class="claimto"><span><small>${sp.charity ? 'Your details (for our records)' : 'Sending to'}</small><b>${esc(profName())}</b><span style="white-space:pre-line">${esc(profAddress())}</span><span class="muted">${esc(member()?.email || '')}</span></span><button type="button" class="btn small" id="cedit">Change</button></div>` : ''}
+          <div id="cfields" ${profName().trim() && profAddress().trim() ? 'hidden' : ''}>
           <label class="field"><span>Your legal name</span><input class="input" id="cname" maxlength="80" required autocomplete="name" value="${esc(profName())}"></label>
-          <label class="field"><span>${sp.charity ? 'Your mailing address (for our records)' : 'Mailing address for the prize'}</span><textarea class="input" id="caddr" maxlength="300" rows="3" required autocomplete="street-address">${esc(profAddress())}</textarea></label>
+          <label class="field"><span>${sp.charity ? 'Your mailing address (for our records)' : 'Mailing address'}</span><textarea class="input" id="caddr" maxlength="300" rows="3" required autocomplete="street-address">${esc(profAddress())}</textarea></label>
           <label class="field"><span>Phone (optional)</span><input class="input" id="cphone" maxlength="30" autocomplete="tel" inputmode="tel" value="${esc(member()?.profile?.phone || '')}"></label>
-          <button class="btn primary" style="width:100%">Send my details</button>
+          </div>
+          <button class="btn primary" style="width:100%">Claim my prize</button>
           <p class="small muted">Claim within 7 days, as the <a href="/rules?m=${T.id}" target="_blank">official rules</a> say. Prizes worth $600 or more need a tax form first; we'll email you.</p></form>`;
     } else {
       main = `<div class="tstats"><div id="tclock">${this.clockHTML()}</div>
@@ -1685,9 +1691,12 @@ const TOURNEY = {
     const cf = app.querySelector('#claimform');
     if (cf) cf.onsubmit = (e) => {
       e.preventDefault();
-      if (!confirm('Send these details? You can only send them once.')) return;
-      this.send({ t: 'claim', legalName: app.querySelector('#cname').value, address: app.querySelector('#caddr').value, phone: app.querySelector('#cphone').value, charity: app.querySelector('#cch')?.value || '' });
+      const payTo = app.querySelector('#cpay')?.value.trim() || '';
+      if (payTo) lsSet('ad-payto', payTo);
+      this.send({ t: 'claim', legalName: app.querySelector('#cname').value, address: app.querySelector('#caddr').value, phone: app.querySelector('#cphone').value, charity: app.querySelector('#cch')?.value || '', payTo });
     };
+    const ce = app.querySelector('#cedit');
+    if (ce) ce.onclick = () => { app.querySelector('#cfields').hidden = false; ce.closest('.claimto').remove(); };
     const f = app.querySelector('#regform');
     if (f) f.onsubmit = async (e) => {
       e.preventDefault();

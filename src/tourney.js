@@ -49,6 +49,8 @@ export function cleanSponsor(x = {}) {
     venue: cleanVenue(x.venue),
     // Prizes are "show this screen" vouchers, used at the sponsor (12-10): no mailing address, the winner gets a link.
     voucher: !!x.voucher && !x.charity,
+    // Cash prizes (12-15): the sponsor pays each winner by Venmo, PayPal, Zelle or check, as the winner picks.
+    cash: !!x.cash && !x.charity && !x.voucher,
     voucherDays: Math.max(1, Math.min(365, Math.round(Number(x.voucherDays) || 30))),
     redeemAt: cleanText(x.redeemAt, 80),
     hasLogo: false,
@@ -288,9 +290,9 @@ export class Tourney extends DurableObject {
         const c = {
           place: me.place, prize: sp.prizes[me.place - 1], player: me.name, email: me.email, state: me.state,
           legalName: cleanText(msg.legalName, 80), address: cleanText(msg.address, 300), phone: cleanText(msg.phone, 30),
-          charity: sp.charity ? cleanText(msg.charity, 120) : '', at: Date.now(),
+          charity: sp.charity ? cleanText(msg.charity, 120) : '', payTo: sp.cash ? cleanText(msg.payTo, 120) : '', at: Date.now(),
         };
-        if (!c.legalName || !c.address || (sp.charity && !c.charity)) return err('Please fill in every box');
+        if (!c.legalName || !c.address || (sp.charity && !c.charity) || (sp.cash && !c.payTo)) return err('Please fill in every box');
         M.claims[pid] = c;
         this.ctx.waitUntil(this.claimMail(c));
         break;
@@ -345,11 +347,11 @@ export class Tourney extends DurableObject {
     const M = this.M;
     const sp = M.settings.sponsor;
     const lines = [`Tournament: ${M.settings.name} (${M.id})`, `Sponsor: ${sp.name}`, `Place: ${c.place}`, `Prize: ${c.prize}`, `Player name: ${c.player}`,
-      `Email: ${c.email}`, `State: ${c.state}`, `Legal name: ${c.legalName}`, `Address: ${c.address}`, `Phone: ${c.phone || '-'}`, ...(sp.charity ? [`Charity: ${c.charity}`] : [])];
+      `Email: ${c.email}`, `State: ${c.state}`, `Legal name: ${c.legalName}`, `Address: ${c.address}`, `Phone: ${c.phone || '-'}`, ...(sp.charity ? [`Charity: ${c.charity}`] : []), ...(sp.cash ? [`Pay to: ${c.payTo}`] : [])];
     try {
       if (this.env.CLAIMS_TO) await sendMail(this.env, { to: this.env.CLAIMS_TO, subject: `${sp.test ? '[TEST] ' : ''}Prize claim: ${M.settings.name} · ${c.place === 1 ? '1st' : c.place === 2 ? '2nd' : '3rd'} place`, text: lines.join('\n'), replyTo: c.email });
       await sendMail(this.env, { to: c.email, subject: `We have your prize details · ${M.settings.name}`,
-        text: `Congratulations on finishing in place ${c.place} in ${M.settings.name}!\n\n${sp.charity ? `${sp.name} will give "${c.prize}" to ${c.charity} on your behalf.` : `Prize: ${c.prize}`}\n\nWe will be in touch at this email to arrange it. If the prize is worth $600 or more, we will ask you for a tax form first.\n\nWhat you sent us:\n${lines.slice(4).join('\n')}\n\nAbe’s Den · https://abesden.com` });
+        text: `Congratulations on finishing in place ${c.place} in ${M.settings.name}!\n\n${sp.charity ? `${sp.name} will give "${c.prize}" to ${c.charity} on your behalf.` : sp.cash ? `Prize: ${c.prize}, paid by ${sp.name} to ${c.payTo} within 14 days.` : `Prize: ${c.prize}`}\n\nWe will be in touch at this email to arrange it. If the prize is worth $600 or more, we will ask you for a tax form first.\n\nWhat you sent us:\n${lines.slice(4).join('\n')}\n\nAbe’s Den · https://abesden.com` });
     } catch (e) { console.log('claim mail failed', e.message); }
   }
 

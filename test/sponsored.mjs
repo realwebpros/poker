@@ -1,6 +1,7 @@
 // A sponsored tournament end to end on a LOCAL server (needs DEV=1 in .dev.vars so codes come back without email):
 // admin makes it, 3 people become members by code, enter (with the checks), play it out, the winner claims.
 // VOUCHER=1: the prizes are vouchers: the winner gets one, the staff mark it used once.
+// CASH=1: cash prizes: the claim needs where to pay, the rules and the admin say so.
 //   node test/sponsored.mjs [baseUrl] [adminKey]
 import { randomHex } from '../public/js/shuffle.js';
 import { makeMember, setProfile } from './lib-member.mjs';
@@ -16,7 +17,7 @@ const admin = { pid: randomHex(8), token: randomHex(24) };
 const logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 check((await post('/api/admin/sponsored', { ...admin, settings: {} }, { 'x-admin-key': 'wrong-wrong-wrong-wrong' })).status === 403, 'wrong admin key refused');
 const mk = await post('/api/admin/sponsored', { ...admin, logo, settings: { name: 'Test Freeroll', bb: 20, startStack: 400, tableSize: 6, turnSeconds: 15, levelMinutes: 2, proofs: 'hand' },
-  sponsor: { name: 'Joe\'s Pub', url: 'https://example.com', prizes: ['$50 gift card', 'T-shirt'], value: 75, excluded: ['NY'], startAt: Date.now() + 3600000, ...(process.env.VOUCHER ? { voucher: true, redeemAt: 'Joe\'s Pub, 12 Main St', voucherDays: 30 } : {}) } }, { 'x-admin-key': KEY });
+  sponsor: { name: 'Joe\'s Pub', url: 'https://example.com', prizes: ['$50 gift card', 'T-shirt'], value: 75, excluded: ['NY'], startAt: Date.now() + 3600000, ...(process.env.VOUCHER ? { voucher: true, redeemAt: 'Joe\'s Pub, 12 Main St', voucherDays: 30 } : {}), ...(process.env.CASH ? { cash: true } : {}) } }, { 'x-admin-key': KEY });
 const TC = mk.j.code;
 check(!!TC, 'admin created sponsored tournament ' + TC);
 const info = await (await fetch(`${BASE}/api/m/${TC}/info`)).json();
@@ -123,7 +124,15 @@ if (process.env.VOUCHER) {
   const av = await (await fetch(`${BASE}/api/admin/tourney/${TC}`, { headers: { 'x-admin-key': KEY } })).json();
   check(av.vouchers[tok]?.usedAt > 0 && Object.values(av.claims)[0]?.voucher === tok, 'admin sees the voucher used');
 } else {
-socks[wi].send(JSON.stringify({ t: 'claim', legalName: 'Pat Winner', address: '1 Main St, Salt Lake City UT', phone: '' }));
+if (process.env.NOCLAIM) { console.log('CLAIM', TC, 'WINNER', win.pid, win.token); process.exit(0); } // leave the claim open (for screenshots)
+if (process.env.CASH) {
+  socks[wi].send(JSON.stringify({ t: 'claim', legalName: 'Pat Winner', address: '1 Main St, Salt Lake City UT', phone: '' }));
+  await sleep(500);
+  check(win.last.me.claim === 'open' && /every box/.test(errs[win.pid].slice(-1)[0] || ''), 'cash claim without where to pay is refused');
+  const info = await (await fetch(`${BASE}/api/m/${TC}/info`)).json();
+  check(JSON.stringify(info).includes('"cash":true'), 'the rules page gets the cash setting');
+}
+socks[wi].send(JSON.stringify({ t: 'claim', legalName: 'Pat Winner', address: '1 Main St, Salt Lake City UT', phone: '', payTo: 'Venmo @pat-winner' }));
 await sleep(600);
 check(win.last.me.claim === 'sent', 'claim sent');
 socks[wi].send(JSON.stringify({ t: 'claim', legalName: 'Again', address: 'x' }));
@@ -131,6 +140,8 @@ await sleep(400);
 check(/already/.test(errs[win.pid].slice(-1)[0] || ''), 'second claim refused');
 const av = await (await fetch(`${BASE}/api/admin/tourney/${TC}`, { headers: { 'x-admin-key': KEY } })).json();
 check(Object.values(av.claims)[0]?.legalName === 'Pat Winner' && av.players.every((p) => p.email && p.state === 'UT'), 'admin sees the claim, emails and states');
+if (process.env.CASH) check(Object.values(av.claims)[0]?.payTo === 'Venmo @pat-winner', 'admin sees where to pay');
+else check(!Object.values(av.claims)[0]?.payTo, 'no pay-to on a non-cash prize');
 }
 const mem = await (await fetch(`${BASE}/api/admin/members`, { headers: { 'x-admin-key': KEY } })).json();
 check(people.every((p) => mem.members.some((m) => m.email === p.email)) && !JSON.stringify(mem).includes(people[0].token), 'admin member list (no tokens in it)');

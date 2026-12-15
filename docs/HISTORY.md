@@ -222,3 +222,10 @@ picker. Before this the TV only showed the brand when there was no sponsor. Shot
   "taken, try X" and fill in X. `refreshMember` takes the server's name.
 - Table names unique among open games: `/api/tables` checks the public list and Lobby `tn:<key>` (empty tables are not
   listed, so the holder table is asked). Tests now use a fresh name per run. Test: `node test/names.mjs`.
+
+## 2026-12-15: Cash prizes and a one-tap claim
+- /admin "Cash prizes" checkbox (`sponsor.cash`): the sponsor (Web Pros, a bar, or an employer) pays each winner by Venmo, PayPal, Zelle or check. Official rules get a cash paragraph instead of "cannot be exchanged for cash"; section 6 says the claim is a button filled from the profile.
+- Claim: the winner sees "Sending to" (name, address, email from their profile) and taps Claim my prize. Cash adds one box, "How should <sponsor> pay you?" (remembered on the device). Change opens the old fields. The confirm() popup is gone.
+- Claim email and /admin claims table show "Pay to".
+- Why: the owner asked whether Web Pros or an employer can offer cash with free entry (yes: no entry fee, no pot, prize only from the sponsor; employee prizes are taxable pay), and called the claim form clunky since we already have the info.
+- Tremendous gift cards are on hold (NEXT.md has the terms findings).

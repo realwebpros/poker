@@ -86,6 +86,7 @@ Renamed Abe’s Den 12-03. Logo since 12-09: "Your hand" (two aces + a face on f
 - Sit out (12-16): top bar on screens 700px+, table menu on phones; mid-hand it waits for the hand to end (`UI.sitNext`). Test `tools/try-sitout.mjs`.
 - Bot styles (12-16): `botStyle(name)` picks one of 4 `STYLES` in `bot.js` (steady, likes to bet, likes to see cards, wild), always the same for a name. They enter about 25-50% of hands; the old rules entered 8%.
 - Test games end early (12-16): in `report()`, `sponsor.test` + every real person out = finished, bots placed by chips (`final` = pid -> place). Other tournaments still play out. `/mtt/init` sets its own alarm so a bots-only table deals. Test `node test/testgame.mjs` (rerun if the person gets lucky and lasts).
+- What is on the public list: `isListed()` in `src/listed.js`, used by `/list`, the cleanup and `makeHouse` alike (12-16: they disagreed and /play showed no tournaments after 6 quiet hours).
 - Lobby registry: tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT.md`.

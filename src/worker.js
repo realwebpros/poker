@@ -1,4 +1,5 @@
 // Abe’s Den: routes requests to tables (Durable Objects), the public lobby, and the app files.
+import { isListed } from './listed.js';
 import { DurableObject } from 'cloudflare:workers';
 import { Table } from './table.js';
 import { Members, whois } from './members.js';
@@ -315,12 +316,12 @@ export class Lobby extends DurableObject {
     const tables = (await this.ctx.storage.get('tables')) || {};
     const now = Date.now();
     let changed = false;
-    const added = {};
+    const added = {}, gone = [];
     for (const t of HOUSE) {
       const cur = house[t.key] && tables[house[t.key].code];
       const fresh = house[t.key] && now - house[t.key].made < 30 * 24 * 3600 * 1000;
       const justMade = house[t.key] && now - house[t.key].made < 120000;
-      if (fresh && (cur ? cur.status === 'waiting' : justMade)) continue; // still signing up (or just made, no report yet)
+      if (fresh && (cur ? cur.status === 'waiting' && isListed(cur, now) : justMade)) continue; // still signing up (or just made, no report yet)
       // gone from the list (closed in /admin, or lost) for over 2 minutes: make a new one
       const settings = { mode: 'tourney', name: t.name, maxSeats: t.maxSeats, startStack: t.startStack, bb: t.bb, levelMinutes: t.levelMinutes,
         startWhen: t.maxSeats, public: true, turnSeconds: 30, proofs: 'hand' };
@@ -331,6 +332,7 @@ export class Lobby extends DurableObject {
         if (r.status !== 200) continue;
         const info = await (await this.env.TABLE.get(this.env.TABLE.idFromName(code)).fetch('https://table/info')).json();
         added[code] = { ...info, at: now };
+        if (house[t.key]) gone.push(house[t.key].code); // the one it replaces leaves the list
         house[t.key] = { code, made: now };
         changed = true;
         break;
@@ -338,6 +340,7 @@ export class Lobby extends DurableObject {
     }
     if (changed) { // re-read: other reports may have come in while we were making tables
       const latest = (await this.ctx.storage.get('tables')) || {};
+      for (const c of gone) if (latest[c]?.status === 'waiting') delete latest[c]; // one already playing stays listed
       await this.ctx.storage.put({ tables: { ...latest, ...added }, house });
     }
   }
@@ -508,14 +511,14 @@ export class Lobby extends DurableObject {
       if (shut && now - shut < 3600000) return json({ ok: true, closed: true });
       if (info.public && (info.players > 0 || info.mode === 'mtt' || (info.house && info.status === 'waiting'))) tables[info.id] = { ...info, at: now };
       else delete tables[info.id];
-      for (const [k, v] of Object.entries(tables)) if (now - v.at > 6 * 3600 * 1000 && !listedLong(v, now)) delete tables[k];
+      for (const [k, v] of Object.entries(tables)) if (!isListed(v, now)) delete tables[k];
       await this.ctx.storage.put('tables', tables);
       if (info.house && info.status !== 'waiting') await this.ensureHouse(); // it filled and started: open the next one now
       return json({ ok: true });
     }
     if (url.pathname === '/list') await this.ensureHouse();
     const fresh = (await this.ctx.storage.get('tables')) || {};
-    const list = Object.values(fresh).filter((t) => now - t.at < 6 * 3600 * 1000 || listedLong(t, now))
+    const list = Object.values(fresh).filter((t) => isListed(t, now))
       .sort((a, b) => b.players - a.players || b.at - a.at).slice(0, 100);
     return json({ tables: list });
   }
@@ -555,9 +558,6 @@ export function pickVenueGame(games, rows, now) {
     || live.filter((g) => status(g) === 'waiting').sort((a, b) => (a.startAt || Infinity) - (b.startAt || Infinity))[0];
   return pick ? { code: pick.code, status: status(pick) } : { code: null };
 }
-
-// A sponsored tournament stays listed while sign-ups are open, until 6 hours past its start time.
-const listedLong = (t, now) => !!t.sponsor && (!t.sponsor.startAt || t.sponsor.startAt > now - 6 * 3600 * 1000);
 
 // Webcams: the phone asks us, we ask Cloudflare's video relay (Realtime SFU) with the app secret.
 async function relay(env, code, op, request) {

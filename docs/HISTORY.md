@@ -246,3 +246,9 @@ From the first cash-prize test game (one person and five bots, 555 hands, every 
 - **A sponsored test game ends when the last real person is out**; the bots left are placed by their chips.
 - Found on the way: a tournament table with only bots never dealt, because a table waited for a phone to connect.
   Tables now start themselves.
+
+**/play sometimes showed no tournaments to join**
+- The public list dropped any game after 6 quiet hours, but the Lobby still counted the four always-open tournaments
+  as open, so it never replaced them. Opening any table cleaned the list up, and the next visit made new ones.
+- `src/listed.js` is now the one rule for what is listed: an empty always-open tournament stays until someone sits.
+  If someone sat down and 6 hours pass, the Lobby opens a fresh one. Test `test/listed.test.mjs`.

@@ -238,3 +238,11 @@ From the first cash-prize test game (one person and five bots, 555 hands, every 
 - **Sit out** moved to the top bar on computers (table menu on phones). It used to live in the bottom bar, where the
   betting buttons replaced it. Pressed mid-hand, it waits for the hand to end instead of folding your cards.
 - On a computer your seat ran about 30px under the bottom bar; it now rests on the rim above it.
+
+**Later the same day: livelier bots, and test games that end**
+- **Bots were far too tight**: in that test game they put chips in by choice on 8% of hands (3% heads-up). Now each has
+  its own style tied to its name and they enter 25 to 50%. In simulation a six-player game takes about 190 hands
+  instead of 560, and the new bots win more than their share against the old ones. They still see only their own cards.
+- **A sponsored test game ends when the last real person is out**; the bots left are placed by their chips.
+- Found on the way: a tournament table with only bots never dealt, because a table waited for a phone to connect.
+  Tables now start themselves.

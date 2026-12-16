@@ -3,7 +3,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { whois, seatName } from './members.js';
 import { nextDeal, startHand, act, legal, timeoutAction, pot } from '../public/js/engine.js';
-import { botMove } from '../public/js/bot.js';
+import { botMove, botStyle } from '../public/js/bot.js';
 import { DRAND, roundAt, roundTime, randomHex, sha256Hex, hexToBytes, shuffleDeck } from '../public/js/shuffle.js';
 
 const IDLE_REVEAL_MS = 30 * 60 * 1000; // sealed proofs open after 30 quiet minutes
@@ -113,6 +113,7 @@ export class Table extends DurableObject {
       };
       this.addPlayers(b.players);
       await this.save();
+      await this.ctx.storage.setAlarm(Date.now() + 4000); // start by itself: a table of only bots has no phone to wake it
       return json({ ok: true });
     }
     if (!this.T) return json({ error: 'No table with that code' }, 404);
@@ -526,7 +527,8 @@ export class Table extends DurableObject {
     const L = legal(T, seat);
     if (!L) return;
     // Only its own cards and what is on the table: the same view a person in that seat has.
-    const move = botMove({ hole: h.players[seat].hole, board: h.board, legal: L, stack: T.seats[seat].stack, bb: T.settings.bb });
+    const move = botMove({ hole: h.players[seat].hole, board: h.board, legal: L, stack: T.seats[seat].stack, bb: T.settings.bb,
+      players: h.dealOrder.length, style: botStyle(T.seats[seat].name) });
     const r = act(T, seat, move);
     if (!r.ok) timeoutAction(T, seat);
   }
@@ -664,8 +666,8 @@ export class Table extends DurableObject {
       T.status = r.status;
     }
     if (r.status === 'finished') {
-      const w = T.seats.find((s) => s && s.stack > 0);
-      if (w) w.place = 1;
+      if (r.final) { for (const s of T.seats) if (s && r.final[s.pid]) s.place = r.final[s.pid]; } // ended early: everyone left has a place
+      else { const w = T.seats.find((s) => s && s.stack > 0); if (w) w.place = 1; }
       this.needReveal = true;
     }
   }

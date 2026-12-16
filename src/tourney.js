@@ -411,6 +411,11 @@ export class Tourney extends DurableObject {
     if (!tbl) return {};
     M.lastActivity = Date.now();
     for (const [pid, stack] of Object.entries(b.stacks || {})) if (M.players[pid] && M.players[pid].table === me) M.players[pid].stack = stack;
+    if (M.status === 'finished') { // a hand that was still running when the game ended: places are already given, nothing moves
+      const final = Object.fromEntries(Object.keys(b.stacks || {}).filter((pid) => M.players[pid]?.place).map((pid) => [pid, M.players[pid].place]));
+      await this.save();
+      return { status: 'finished', left: 1, tables: 1, final };
+    }
     const res = { places: {}, moves: [], add: [] };
 
     // Places: everyone still in, plus the ones busting now, decides the numbers. Bigger stacks at the start place higher.
@@ -427,6 +432,28 @@ export class Tourney extends DurableObject {
       tbl.pids = tbl.pids.filter((p) => p !== pid);
     });
     alive -= busted.length;
+
+    // A test game is over once the last real person is out: the bots left are placed by their chips.
+    const people = Object.values(M.players).filter((p) => !p.bot);
+    const onlyBots = !!M.settings.sponsor?.test && people.length > 0 && people.every((p) => p.place);
+    if (alive > 1 && onlyBots && M.status !== 'finished') {
+      const rest = Object.entries(M.players).filter(([, p]) => !p.place).sort((a, b) => b[1].stack - a[1].stack);
+      const final = {};
+      rest.forEach(([pid, p], i) => {
+        p.place = final[pid] = i + 1;
+        p.outAt = Date.now();
+        M.places.push({ place: i + 1, name: p.name });
+      });
+      M.status = 'finished';
+      if (M.clock.runningSince) { M.clock.elapsedMs += Date.now() - M.clock.runningSince; M.clock.runningSince = null; }
+      M.notice = `Test game over: only bots were left. ${rest[0][1].name} had the most chips.`;
+      const done = { status: 'finished', notice: M.notice, left: 1, tables: 1, final };
+      Object.assign(res, done);
+      await this.save();
+      await this.pushAll(done, me, true);
+      await this.settle();
+      return res;
+    }
 
     if (alive === 1 && M.status !== 'finished') {
       const [, w] = Object.entries(M.players).find(([, p]) => !p.place);

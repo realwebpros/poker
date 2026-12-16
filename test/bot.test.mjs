@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nextDeal, startHand, act, legal } from '../public/js/engine.js';
-import { botMove, preflopStrength, postflopStrength } from '../public/js/bot.js';
+import { botMove, botStyle, handTop, preflopStrength, postflopStrength } from '../public/js/bot.js';
 
 const card = (s) => '23456789TJQKA'.indexOf(s[0]) * 4 + 'shdc'.indexOf(s[1]);
 const shuffled = () => { const d = [...Array(52).keys()]; for (let i = 51; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
@@ -34,7 +34,7 @@ test('bots only ever make legal moves and chips are kept', () => {
       while (T.hand.street !== 'done' && guard++ < 200) {
         const seat = T.hand.toAct;
         const L = legal(T, seat);
-        const move = botMove({ hole: T.hand.players[seat].hole, board: T.hand.board, legal: L, stack: T.seats[seat].stack, bb: 20 });
+        const move = botMove({ hole: T.hand.players[seat].hole, board: T.hand.board, legal: L, stack: T.seats[seat].stack, bb: 20, players: plan.dealOrder.length, style: botStyle('Bot' + seat) });
         const r = act(T, seat, move);
         assert.ok(r.ok, `illegal bot move ${JSON.stringify(move)} with ${JSON.stringify(L)}: ${r.error}`);
       }
@@ -42,4 +42,30 @@ test('bots only ever make legal moves and chips are kept', () => {
       assert.equal(T.seats.reduce((a, s) => a + s.stack, 0), 12000);
     }
   }
+});
+
+test('hands are placed from best to worst', () => {
+  const t = (a, b) => handTop([card(a), card(b)]);
+  assert.ok(t('As', 'Ah') < 0.01);
+  assert.ok(t('As', 'Kh') < 0.12);
+  assert.ok(t('7s', '2h') > 0.9);
+});
+
+test('bots join in: not too tight, not every hand, and a bot keeps its style', () => {
+  assert.equal(botStyle('Juno'), botStyle('Juno'));
+  let dealt = 0, played = 0;
+  for (let g = 0; g < 400; g++) {
+    const names = ['Lou', 'Juno', 'Gus', 'Nell', 'Otto', 'Kit'];
+    const T = { settings: { sb: 10, bb: 20 }, seats: names.map((n) => ({ pid: n, name: n, stack: 2000, sitOut: false })), button: g % 6, hand: null };
+    const plan = nextDeal(T);
+    startHand(T, { deck: shuffled(), handNo: 1, plan });
+    while (T.hand.street === 'preflop') {
+      const seat = T.hand.toAct;
+      act(T, seat, botMove({ hole: T.hand.players[seat].hole, board: [], legal: legal(T, seat), stack: T.seats[seat].stack, bb: 20, players: 6, style: botStyle(names[seat]) }));
+    }
+    dealt += 6;
+    played += new Set(T.hand.log.filter((l) => l.street === 'preflop' && ['call', 'bet', 'raise'].includes(l.type)).map((l) => l.seat)).size;
+  }
+  const share = played / dealt;
+  assert.ok(share > 0.22 && share < 0.55, `bots played ${Math.round(share * 100)}% of hands`);
 });

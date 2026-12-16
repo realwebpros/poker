@@ -84,6 +84,8 @@ Renamed Abe’s Den 12-03. Logo since 12-09: "Your hand" (two aces + a face on f
 - Unique names (12-10): Members `nm:` + `/seat-name` (tables/tourneys seat members as their own name), table names via Lobby `tn:`. Tests must use per-run names. Test `node test/names.mjs`.
 - Chips on the move (12-16): `planChips()` reads the hand's public `log` since the last update and `flyChips`/`tossChips` move them player -> bet -> pot -> winner on `.fxlayer` (survives re-renders; skipped on first open, hidden tab, reduced motion, Story view). `UI.betLand`/`UI.boardAt` hold back the bet pile and the board cards until the chips land. Shots `tools/shoot-chips.mjs [view] [w] [h]` (also checks nothing covers a button or my seat).
 - Sit out (12-16): top bar on screens 700px+, table menu on phones; mid-hand it waits for the hand to end (`UI.sitNext`). Test `tools/try-sitout.mjs`.
+- Bot styles (12-16): `botStyle(name)` picks one of 4 `STYLES` in `bot.js` (steady, likes to bet, likes to see cards, wild), always the same for a name. They enter about 25-50% of hands; the old rules entered 8%.
+- Test games end early (12-16): in `report()`, `sponsor.test` + every real person out = finished, bots placed by chips (`final` = pid -> place). Other tournaments still play out. `/mtt/init` sets its own alarm so a bots-only table deals. Test `node test/testgame.mjs` (rerun if the person gets lucky and lasts).
 - Lobby registry: tables/tourneys report to the Lobby DO (`/seen`, rows `g:CODE`) on change or once a minute.
 
 History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT.md`.

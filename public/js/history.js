@@ -1,5 +1,6 @@
 // Hand history: every hand at a table in plain words, street by street, with who had what.
-// Cards other people folded show only once that hand's proof is open (the table's own setting); yours always show to you.
+// Like a real table: you see your own cards and the ones turned over at the end. Cards other people folded, or won
+// with and didn't have to show, stay private here even after the shuffle proof opens.
 import { best } from './evaluator.js';
 
 const STREET = { preflop: 'Before the flop', flop: 'The flop', turn: 'The turn', river: 'The river' };
@@ -57,7 +58,7 @@ export async function openHistory(codes, H, want = null) {
     el.innerHTML = `<div class="hh-nav"><button class="btn small" data-back>${icon('list')} All hands</button><span></span>
         <button class="btn small" data-go="${i + 1}" ${v[i + 1] ? '' : 'disabled'}>Earlier</button><button class="btn small" data-go="${i - 1}" ${v[i - 1] ? '' : 'disabled'}>Later</button></div>
       ${handHTML(h)}
-      <p class="small muted" style="margin:14px 0 0">${h.sealed ? 'Folded cards stay private until the game ends (or the table is quiet for 30 minutes).' : `<a href="/verify?t=${r.code}&h=${r.no}" target="_blank" rel="noopener">Check this hand's shuffle</a>`}</p>`;
+      <p class="small muted" style="margin:14px 0 0">You see your own cards and any that were shown at the end. What others folded stays private.</p>`;
     el.querySelector('[data-back]').onclick = showList;
     el.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => showHand(Number(b.dataset.go))));
     el.closest('.sheet').scrollTop = 0;
@@ -84,7 +85,7 @@ export async function openHistory(codes, H, want = null) {
     for (const l of h.log) if (l.type === 'fold') foldedOn[l.seat] = l.street;
     const order = h.dealOrder.slice().sort((a, b) => (foldedOn[a] ? 1 : 0) - (foldedOn[b] ? 1 : 0) || (R.won[b] || 0) - (R.won[a] || 0));
     out += `<div class="hh-who">${order.map((s) => {
-      const hole = h.holes[s], f = foldedOn[s];
+      const f = foldedOn[s], hole = you(s) ? h.holes[s] : R.shown?.[s]; // never anyone else's unshown cards
       let note = f ? `Folded ${f === 'preflop' ? 'before the flop' : `on the ${f}`}` : R.hands[s] ? esc(R.hands[s].name) : 'Did not have to show';
       if (f && hole && h.board.length === 5) note += ` · would have had ${esc(aHand(best([...hole, ...h.board]).name))}`;
       return `<div class="hh-p ${f ? 'out' : ''} ${R.won[s] ? 'champ' : ''}"><span class="hh-cards">${hole ? hole.map((c) => cardHTML(c, !f && R.won[s] && winCards.has(c) ? 'win' : '')).join('') : cardHTML(null) + cardHTML(null)}</span>

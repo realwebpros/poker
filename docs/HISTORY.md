@@ -255,7 +255,8 @@ From the first cash-prize test game (one person and five bots, 555 hands, every 
 
 **Hand history, and chips on the TV**
 - "What happened there?": a button under the result of each hand, plus "Hand history" in the table menu and on the
-  tournament page. Who won and why, who had what, what each person won or lost, what a folded hand would have made,
+  tournament page. Who won and why, who had what, what each person won or lost, what your folded hand would have made,
   then every move street by street. Before, the only record was the shuffle checker behind the Fair button.
-- Privacy follows the table's proof setting: folded cards show once that hand's proof is open. Until then you see your own.
+- Privacy: you see your own cards and the ones shown at the end, never what others folded (changed the same day: it
+  first showed them once the proof opened).
 - The bar TV now shows the same moving chips, sized for the room (one shared file, `chips.js`).

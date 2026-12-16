@@ -30,5 +30,7 @@ const side = await page.evaluate(() => document.documentElement.scrollWidth - in
 await page.setViewport({ width: 1366, height: 900, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 await page.evaluate(() => document.querySelector('.hh-row').click()); await sleep(800);
 await page.screenshot({ path: OUT + 'h4-desktop.png' });
-console.log(text, '\n---\nhands', hands, 'sideways', side, 'errors', errs);
+// Nobody else's unshown cards: card faces on the page = mine (2) + the ones shown at the end.
+const leak = await page.evaluate(() => [...document.querySelectorAll('.hh-p')].filter((p) => p.querySelector('.hh-n b').textContent !== 'You' && /Folded|did not/i.test(p.innerText) && p.querySelector('.hh-cards .c:not(.back)')).length);
+console.log('folded cards showing:', leak); console.log(text, '\n---\nhands', hands, 'sideways', side, 'errors', errs);
 await browser.close();

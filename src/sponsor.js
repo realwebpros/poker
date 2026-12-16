@@ -84,7 +84,7 @@ async function finish(env, newCode, id) {
       const startAt = o.startAt + i * WEEK;
       const sponsor = { name: o.business, url: o.url, prizes: o.prizes, value: o.value, offer: o.offer, adText: o.adText, optIn: true,
         voucher: true, redeemAt: o.redeemAt, voucherDays: 30, venue: o.venue, startAt, test: !!o.test, selfServe: o.id };
-      const settings = { name: o.game || `${o.business} Poker Night`, maxPlayers: 90, levelMinutes: 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'hand', public: true };
+      const settings = { name: o.game || `${o.business} Poker Night`, maxPlayers: 90, levelMinutes: 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'end', public: true };
       codes.push({ code: await makeSponsored(env, { newCode, pid, tokenHash, settings, sponsor, logo: took.logo }), startAt });
     }
     const { key } = await lpost(env, '/venue-key', { slug: o.venue });

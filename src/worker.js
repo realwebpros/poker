@@ -324,7 +324,7 @@ export class Lobby extends DurableObject {
       if (fresh && (cur ? cur.status === 'waiting' && isListed(cur, now) : justMade)) continue; // still signing up (or just made, no report yet)
       // gone from the list (closed in /admin, or lost) for over 2 minutes: make a new one
       const settings = { mode: 'tourney', name: t.name, maxSeats: t.maxSeats, startStack: t.startStack, bb: t.bb, levelMinutes: t.levelMinutes,
-        startWhen: t.maxSeats, public: true, turnSeconds: 30, proofs: 'hand' };
+        startWhen: t.maxSeats, public: true, turnSeconds: 30, proofs: 'end' }; // 'end': nobody can look up folded cards mid-game
       const pid = randomHexLocal(10), tokenHash = await sha256Hex(randomHexLocal(24)); // nobody's: a house table has no host
       for (let tries = 0; tries < 5; tries++) {
         const code = newCode();

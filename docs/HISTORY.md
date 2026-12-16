@@ -260,3 +260,8 @@ From the first cash-prize test game (one person and five bots, 555 hands, every 
 - Privacy: you see your own cards and the ones shown at the end, never what others folded (changed the same day: it
   first showed them once the proof opened).
 - The bar TV now shows the same moving chips, sized for the room (one shared file, `chips.js`).
+
+**Proofs open at the end in open tournaments and sponsored games**
+- They used to open after every hand, so a player could look up what others had folded while still playing them. Now they
+  open when the game ends, like regular tables. Every hand can still be checked then. Practice is unchanged.
+- Decided against warnings or monitoring: every device checks proofs by itself, so nobody could tell who is studying whom.

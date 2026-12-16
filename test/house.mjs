@@ -1,7 +1,7 @@
 // Always-open public tournaments + rankings on a LOCAL server (DEV=1): the four are listed, two members sit at
 // Heads-up, it starts by itself when full, a fresh Heads-up opens at once, they shove to the end, the winner
 // gets the points.   node test/house.mjs [baseUrl]
-import { randomHex } from '../public/js/shuffle.js';
+import { randomHex, verifyHand } from '../public/js/shuffle.js';
 import { makeMember } from './lib-member.mjs';
 const BASE = process.argv[2] || 'http://127.0.0.1:8799';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,6 +34,10 @@ const socks = await Promise.all(people.map((id, i) => new Promise((res) => {
   };
 })));
 await sleep(1500);
+{
+  const { settings } = await (await fetch(`${BASE}/api/t/${hu.id}/hands`)).json();
+  check(settings.proofs === 'end', 'shuffle proofs wait for the end of the game');
+}
 check(states[0]?.table.status === 'running', 'it started by itself when the second player sat down');
 L = await lobby();
 const next = L.find((t) => t.house === 'hu' && t.status === 'waiting');
@@ -41,6 +45,12 @@ check(next && next.id !== hu.id, `a fresh Heads-up opened (${next?.id})`);
 const t0 = Date.now();
 while (states[0]?.table.status !== 'finished' && Date.now() - t0 > -1 && Date.now() - t0 < 120000) await sleep(500);
 check(states[0]?.table.status === 'finished', 'played to the end');
+await sleep(1500);
+{
+  const { hands } = await (await fetch(`${BASE}/api/t/${hu.id}/hands`)).json();
+  let good = 0; for (const h of hands) if ((await verifyHand(await (await fetch(`${BASE}/api/t/${hu.id}/hands/${h.no}`)).json())).ok) good++;
+  check(hands.length && good === hands.length, `every proof opened at the end and checks out (${good} of ${hands.length})`);
+}
 await sleep(1000);
 const places = states[0].tourney.places;
 const winner = places.find((p) => p.place === 1);

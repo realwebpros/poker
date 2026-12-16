@@ -473,7 +473,7 @@ function newTableSheet() {
     ${CF.mode === 'mtt' ? `<div class="field"><span>Start</span>${segHTML('startWhen', [0, 9, 18, 27, 45], (v) => (v === 0 ? 'When I press Start' : `When ${v} sign up`))}</div>` : ''}
     <div class="field"><span>Time to act</span>${segHTML('clock', [15, 30, 60], (v) => `${v} s`)}</div>
     <div class="field"><span>When to open the shuffle proofs</span>${segHTML('proofs', ['end', 'hand'], (v) => (v === 'end' ? 'When the game ends' : 'After every hand'))}
-      <div class="small muted" style="margin-top:6px">${CF.proofs === 'end' ? `Keeps folded cards private until the game is over. ${CF.mode === 'cash' ? 'Proofs also open after 30 quiet minutes.' : 'A break does not open them.'}` : 'Fastest checks, but anyone can then see what everyone folded.'}</div></div>
+      <div class="small muted" style="margin-top:6px">${CF.proofs === 'end' ? `Keeps folded cards private until the game is over. ${CF.mode === 'cash' ? 'Proofs also open after 30 quiet minutes, unless you pause the game.' : 'A break does not open them.'}` : 'Fastest checks, but anyone can then see what everyone folded.'}</div></div>
     <label class="toggle"><span><b>List it publicly</b><small>Anyone can find it on the home screen. Off = only people with the code.</small></span>
       <input type="checkbox" class="switch" id="pub" ${CF.public ? 'checked' : ''}></label>
     <button class="btn primary" id="create" style="width:100%;margin-top:14px">${CF.mode === 'mtt' ? 'Make the tournament' : 'Make the table'}</button>`;
@@ -1508,7 +1508,7 @@ const TABLE = {
     } else if (S.pending) {
       html += `<div class="check"><span class="ok">✓</span><span>Next hand's deck is locked. Fingerprint:<br><span class="mono">${S.pending.commit}</span><br>It waits for drand round ${S.pending.drandRound}, which nobody can know yet.</span></div>`;
     }
-    html += `<p class="small muted" style="margin:14px 0 8px">${st().proofs === 'hand' ? 'Proofs open after every hand.' : `Proofs open when the game ends${st().mode === 'cash' ? ' (or after 30 quiet minutes)' : ''} so folded cards stay private.${S.proofs.sealed ? ` <b>${S.proofs.sealed}</b> hand${S.proofs.sealed === 1 ? '' : 's'} sealed right now.` : ''}`} Your device checks each one by itself as it opens.</p>`;
+    html += `<p class="small muted" style="margin:14px 0 8px">${st().proofs === 'hand' ? 'Proofs open after every hand.' : `Proofs open when the game ends${st().mode === 'cash' ? ' (or after 30 quiet minutes, unless it is paused)' : ''} so folded cards stay private.${S.proofs.sealed ? ` <b>${S.proofs.sealed}</b> hand${S.proofs.sealed === 1 ? '' : 's'} sealed right now.` : ''}`} Your device checks each one by itself as it opens.</p>`;
     if (checks.length) {
       html += checks.slice(0, 30).map(([no, c]) => `<a class="list-item" href="/verify?t=${S.table.id}&h=${no}" target="_blank" rel="noopener"><span>Hand ${no}${c.seed === false ? ' <span class="pill amber">your number missing</span>' : ''}</span><span class="pill ${c.ok ? 'green' : 'red'}">${c.ok ? '✓ fair' : '✗ failed'}</span></a>`).join('');
     } else html += '<div class="empty">No opened hands to check yet.</div>';

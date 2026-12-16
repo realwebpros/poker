@@ -95,7 +95,7 @@ History: `docs/HISTORY.md` (what shipped, when, and why). Punch list: `docs/NEXT
 ## Fairness flow
 commit sha256(serverSeed) + pick a FUTURE drand quicknet round -> players' phones send seeds -> at that round:
 HMAC(serverSeed, table|hand|drand|sorted seeds) -> Fisher-Yates with rejection sampling -> deal (dealLayout).
-Proofs open per hand or at game end (table setting; also after 30 idle min at a cash table, 24 h for a tournament in play or paused: `src/reveal.js`). Sealed records hide deck/secret/folded cards.
+Proofs open per hand or at game end (table setting; also after 30 idle min at a cash table, 24 h for anything paused or a tournament in play: `src/reveal.js`). Sealed records hide deck/secret/folded cards.
 Clients only ever receive their own hole cards (bots test checks for leaks).
 
 ## Test / run / deploy

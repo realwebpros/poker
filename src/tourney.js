@@ -613,6 +613,7 @@ export class Tourney extends DurableObject {
         players: list.map(({ at, ...x }) => x),
         left: alive.length, average: alive.length ? Math.round(alive.reduce((a, x) => a + x.stack, 0) / alive.length) : 0,
         tables: this.liveTables().map(([code, t]) => ({ code, no: t.no, count: t.pids.length })).sort((a, b) => a.no - b.no),
+        history: Object.keys(M.tables), // every table of this tournament, for the hand history
         level: L, places: M.places.slice().sort((a, b) => a.place - b.place),
       },
     };

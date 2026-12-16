@@ -3,6 +3,7 @@ import { RANKS, SUITS, SUIT_SYMBOL } from './cards.js';
 import { randomHex, verifyHand } from './shuffle.js';
 import { CAMS } from './cams.js';
 import { best } from './evaluator.js';
+import { CHIP_MS, calm, chipFlow, chipStack, inMiddle, middleOf, tossChips } from './chips.js';
 
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -214,6 +215,8 @@ function remember(code, name, kind = 't') {
   list.unshift({ code, name, kind, at: Date.now() });
   store.set('recent', list.slice(0, 12));
 }
+
+const handHistory = (codes, no = null) => import('./history.js').then((m) => m.openHistory(codes, { esc, fmt, cardHTML, icon, api, sheet, ME, actionWords }, no)).catch(() => toast('Could not open the hand history'));
 
 // ---------- tiny UI helpers ----------
 function toast(text, ms = 2600) {
@@ -513,15 +516,7 @@ const UI = { view: store.get('view', innerWidth < innerHeight && innerWidth < 70
 document.body.classList.toggle('four', !!store.get('four', false));
 const FAIR = { checks: new Map(), checkedUpTo: 0, busy: false };
 
-// Chips: casino colours by value, biggest first, so a big bet looks big.
-const CHIP_MS = 620;
-const CHIPS = [[5000, 'gold'], [1000, 'purple'], [500, 'purple'], [100, 'black'], [25, 'green'], [5, 'red'], [1, 'white']];
-function chipColours(amount, max) {
-  const out = [];
-  for (const [v, colour] of CHIPS) while (amount >= v && out.length < max) { out.push(colour); amount -= v; }
-  return out;
-}
-const chipStack = (amount, max) => (amount > 0 ? `<span class="stk">${chipColours(amount, max).map((c) => `<i class="${c}"></i>`).join('')}</span>` : '');
+const FLOW = chipFlow();
 
 const TABLE = {
   code: null, ws: null, S: null, offset: 0, backoff: 500, timer: null, ping: null, wake: null, closing: false,
@@ -531,7 +526,7 @@ const TABLE = {
     this.S = null;
     this.closing = false;
     FAIR.checks = new Map(); FAIR.checkedUpTo = 0;
-    UI.seen = new Set(); UI.chatSeen = Date.now(); UI.raiseOpen = false; UI.pre = null; UI.sitNext = false; UI.chips = null; UI.betLand = {}; UI.boardAt = 0;
+    UI.seen = new Set(); UI.chatSeen = Date.now(); UI.raiseOpen = false; UI.pre = null; UI.sitNext = false; FLOW.reset();
     app.innerHTML = `<div class="game"><div class="topbar">
       <button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
       <div class="title"><b>Loading…</b><span>${code}</span></div></div>
@@ -879,8 +874,8 @@ const TABLE = {
     const stage = app.querySelector('#stage');
     stage.classList.toggle('story', UI.view === 'story');
     stage.classList.toggle('across', UI.view === 'across');
-    if (UI.view === 'story') { UI.chips = this.chipSnap(); return this.renderStory(); }
-    const fx = this.planChips();
+    if (UI.view === 'story') { FLOW.skip(S); return this.renderStory(); }
+    const fx = FLOW.plan(S);
     const n = S.table.seats.length;
     const mySeat = S.me.seat;
     const base = mySeat >= 0 ? mySeat : 0;
@@ -914,9 +909,9 @@ const TABLE = {
       html += '</div>';
       if (live) {
         const turn = h.toAct === S.me.seat ? '<b>Your turn</b>' : `<b>${esc(h.names[h.toAct]?.name || '')}'s turn</b>`;
-        html += `<div class="pot">${chipStack(h.pot - Object.values(h.players).reduce((a, p) => a + p.committed, 0), 6)}Pot ${fmt(h.pot)}</div><div class="whoseturn">${turn}</div><div class="ticker">${this.tickerText(h)}</div>`;
+        html += `<div class="pot">${chipStack(inMiddle(h), 6)}Pot ${fmt(h.pot)}</div><div class="whoseturn">${turn}</div><div class="ticker">${this.tickerText(h)}</div>`;
       }
-      else if (h.result) html += `<div class="result">${this.resultText(h)}</div>`;
+      else if (h.result) html += `<div class="result">${this.resultText(h)}</div><button class="whathap" data-hist="${h.no}">${icon('list')} What happened?</button>`;
     }
     const waiting = this.waitingText();
     if (waiting) html += `<div class="waiting" id="nexthand">${waiting}</div>`;
@@ -976,7 +971,7 @@ const TABLE = {
       const b = betPos(i);
       html += `<i class="betspot" data-spot="${i}" style="left:${b.x}%;top:${b.y}%"></i>`;
       if (hp && live && hp.committed > 0) {
-        const wait = (UI.betLand?.[i] || 0) - Date.now(); // chips still in the air: the pile shows up when they land
+        const wait = FLOW.betWait(i); // chips still in the air: the pile shows up when they land
         html += `<div class="bet ${wait > 0 ? 'landing' : ''}" style="left:${b.x}%;top:${b.y}%${wait > 0 ? `;animation-delay:${wait}ms` : ''}">${chipStack(hp.committed, 5)}<span>${fmt(hp.committed)}</span></div>`;
       }
     });
@@ -996,6 +991,7 @@ const TABLE = {
       requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = `transform ${left}ms linear`; el.style.transform = 'scaleX(0)'; }));
     });
     stage.querySelectorAll('[data-sit]').forEach((b) => (b.onclick = () => this.sit(Number(b.dataset.sit))));
+    stage.querySelectorAll('[data-hist]').forEach((b) => (b.onclick = () => handHistory([S.table.id], Number(b.dataset.hist))));
     this.wireView(stage);
     this.actionFx(h);
     this.flyChips(fx.moves);
@@ -1217,80 +1213,21 @@ const TABLE = {
     });
   },
 
-  // ---------- chips on the move: player -> their bet -> the pot -> the winner ----------
-  chipSnap() {
-    const h = this.S.hand;
-    return { table: this.S.table.id, no: h ? h.no : 0, len: h ? h.log.length : 0, bets: h ? Object.fromEntries(Object.entries(h.players).map(([k, p]) => [k, p.committed])) : {} };
-  },
-
-  // What moved since the last update, read from the hand's public log. Nothing is replayed when you first open a
-  // table, come back to the tab, or ask your device for less motion.
-  planChips() {
-    const h = this.S.hand, was = UI.chips, now = Date.now();
-    const plan = { moves: [], boardAt: 0, winAt: 0 };
-    UI.chips = this.chipSnap();
-    const same = was && h && was.table === this.S.table.id && was.no === h.no;
-    if (!same) UI.betLand = {};
-    if (same) { plan.boardAt = UI.boardAt || 0; } else UI.boardAt = 0;
-    if (!h || !was || was.table !== this.S.table.id || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return plan;
-    const bets = same ? { ...was.bets } : {};
-    let t = 0;
-    const gather = () => {
-      const from = Object.entries(bets).filter(([, v]) => v > 0);
-      if (!from.length) return;
-      for (const [seat, amount] of from) { plan.moves.push({ kind: 'toPot', seat, amount, at: t }); bets[seat] = 0; }
-      t += CHIP_MS + 120;
-    };
-    for (const l of h.log.slice(same ? was.len : 0)) {
-      if (l.type === 'deal') { gather(); if (!plan.dealt) { plan.dealt = true; plan.boardAt = UI.boardAt = now + t; } continue; }
-      const add = l.to != null ? l.to - (bets[l.seat] || 0) : l.amount || 0;
-      if (!(add > 0)) continue;
-      plan.moves.push({ kind: 'bet', seat: l.seat, amount: add, at: t });
-      bets[l.seat] = (bets[l.seat] || 0) + add;
-      UI.betLand[l.seat] = now + t + CHIP_MS - 60;
-      t += ['sb', 'bb'].includes(l.type) ? 150 : CHIP_MS;
-    }
-    if (h.street === 'done' && h.result) { gather(); plan.winAt = now + t; }
-    return plan;
-  },
-
+  // ---------- chips on the move (chips.js) ----------
   flyChips(moves) {
     const layer = document.querySelector('.fxlayer');
     if (!layer || !moves.length) return;
-    const mid = (el) => { const r = el?.getBoundingClientRect(); return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const mid = middleOf;
     for (const m of moves) {
       const spot = mid(document.querySelector(`#stage [data-spot="${m.seat}"]`));
       const plate = mid(document.querySelector(`#stage .seat[data-seat="${m.seat}"] .plate`));
       const pot = this.potXY();
       const [a, b] = m.kind === 'bet' ? [plate, spot] : [spot, pot];
-      if (a && b) this.tossChips(layer, a, b, m.amount, m.at, m.kind);
+      if (a && b) tossChips(layer, a, b, m.amount, m.at, m.kind);
     }
   },
 
-  potXY() {
-    const r = (document.querySelector('#stage .pot') || document.querySelector('#stage .result') || document.querySelector('#stage .felt'))?.getBoundingClientRect();
-    return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  },
-
-  tossChips(layer, a, b, amount, at, kind) {
-    chipColours(amount, kind === 'win' ? 12 : 7).forEach((colour, i) => {
-      const c = document.createElement('i');
-      c.className = `flychip ${colour}`;
-      c.dataset.fly = kind;
-      const jx = (Math.random() - 0.5) * 18, jy = (Math.random() - 0.5) * 10;
-      c.style.left = `${a.x}px`; c.style.top = `${a.y}px`;
-      layer.appendChild(c);
-      const dx = b.x - a.x, dy = b.y - a.y, lift = Math.min(46, Math.hypot(dx, dy) * 0.16);
-      const move = c.animate([
-        { transform: 'translate(0, 0) scale(.75)', opacity: 0 },
-        { transform: `translate(${dx * 0.08}px, ${dy * 0.08 - lift * 0.4}px) scale(1.05)`, opacity: 1, offset: 0.1 },
-        { transform: `translate(${dx * 0.5 + jx}px, ${dy * 0.5 - lift + jy}px) scale(1.2)`, opacity: 1, offset: 0.5 },
-        { transform: `translate(${dx + jx * 0.5}px, ${dy + jy * 0.5}px) scale(1)`, opacity: 1, offset: 0.93 },
-        { transform: `translate(${dx}px, ${dy}px) scale(.95)`, opacity: 0 },
-      ], { duration: kind === 'win' ? CHIP_MS * 1.5 : CHIP_MS, delay: at + i * (kind === 'win' ? 55 : 28), easing: 'cubic-bezier(.35,0,.25,1)', fill: 'both' });
-      move.onfinish = move.oncancel = () => c.remove();
-    });
-  },
+  potXY() { return middleOf(document.querySelector('#stage .pot') || document.querySelector('#stage .result') || document.querySelector('#stage .felt')); },
 
   // A hand just ended: slide chips from the middle of the table to each winner, and pop up what they won.
   winFx(h, wait = 0) {
@@ -1305,7 +1242,7 @@ const TABLE = {
       const r = plate.getBoundingClientRect();
       const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
       const at = wait + w * 250;
-      if (!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.tossChips(layer, from, { x: tx, y: ty }, amount, at, 'win');
+      if (!calm()) tossChips(layer, from, { x: tx, y: ty }, amount, at, 'win');
       const pop = document.createElement('div');
       pop.className = 'winpop';
       pop.textContent = `${Number(seat) === this.S.me.seat ? 'You win' : (h.names?.[seat]?.name || 'Wins')} +${fmt(amount)}`;
@@ -1496,6 +1433,7 @@ const TABLE = {
     const mtt = S.tourney && S.tourney.mtt;
     let html = mtt ? `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('trophy')} Tournament standings</button>`
       : `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('share')} Invite friends · code ${S.table.id}</button>`;
+    html += `<button class="btn" id="mhist" style="width:100%;margin-bottom:14px">${icon('list')} Hand history</button>`;
     if (this.canSitOut()) html += `<button class="btn" id="msit" style="width:100%;margin-bottom:14px">${icon('coffee')} ${this.sitOutLabel()}</button>`;
     html += rows.map(([a, b]) => `<div class="list-item"><span class="muted">${a}</span><b>${esc(b)}</b></div>`).join('');
     html += `<a class="list-item" href="/tv/${S.tourney?.mtt || S.table.id}" target="_blank"><span>${icon('tv')} Show on a TV</span><span class="small muted">big screen for the room</span></a>`;
@@ -1526,6 +1464,7 @@ const TABLE = {
       this.wireView(el);
       el.querySelector('#share').onclick = () => (mtt ? go(`/m/${mtt}`) : shareLink(S.table.id, s.name));
       el.querySelector('#places')?.addEventListener('click', () => this.standings());
+      el.querySelector('#mhist').onclick = () => handHistory([S.table.id]);
       const ms = el.querySelector('#msit'); if (ms) ms.onclick = () => { closeSheet(); this.toggleSitOut(); };
       el.querySelector('#four').onchange = (e) => { store.set('four', e.target.checked); document.body.classList.toggle('four', e.target.checked); };
       el.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => {
@@ -1786,12 +1725,13 @@ const TOURNEY = {
         <p class="small muted" style="margin:8px 0 0">Free to enter, no purchase necessary. Play chips have no value. <a href="/rules?m=${T.id}" target="_blank">Official rules</a></p></div>` : ''}
       <div class="card-panel">${main}</div>
       ${tables}
-      <div class="card-panel"><h2>${T.status === 'waiting' ? 'Signed up' : T.status === 'finished' ? 'Final places' : 'Standings'}</h2><div class="standings">${rows}</div></div>
+      <div class="card-panel"><h2>${T.status === 'waiting' ? 'Signed up' : T.status === 'finished' ? 'Final places' : 'Standings'}</h2><div class="standings">${rows}</div>${T.history?.length ? `<button class="btn" id="thist" style="width:100%;margin-top:14px">${icon('list')} Hand history</button>` : ''}</div>
       <div class="card-panel"><h2>How it runs</h2>${info}<div class="small muted" style="margin:12px 0 6px">Blind levels</div><div class="ladder">${ladder}</div>
         <p class="small muted" style="margin-bottom:0">As players go out, people are moved between hands so tables stay even, and a table closes once everyone fits at fewer. Every table uses the same <a href="/fair">checkable shuffle</a>.</p></div>
     </div>`;
     app.querySelector('#home').onclick = () => go('/play');
     app.querySelector('#share').onclick = () => shareLink(T.id, set.name, 'm');
+    const th = app.querySelector('#thist'); if (th) th.onclick = () => handHistory(T.history);
     app.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.getAttribute('href')); }));
     app.querySelectorAll('[data-do]').forEach((b) => (b.onclick = () => {
       const d = b.dataset.do;

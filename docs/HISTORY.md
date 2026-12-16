@@ -252,3 +252,10 @@ From the first cash-prize test game (one person and five bots, 555 hands, every 
   as open, so it never replaced them. Opening any table cleaned the list up, and the next visit made new ones.
 - `src/listed.js` is now the one rule for what is listed: an empty always-open tournament stays until someone sits.
   If someone sat down and 6 hours pass, the Lobby opens a fresh one. Test `test/listed.test.mjs`.
+
+**Hand history, and chips on the TV**
+- "What happened there?": a button under the result of each hand, plus "Hand history" in the table menu and on the
+  tournament page. Who won and why, who had what, what each person won or lost, what a folded hand would have made,
+  then every move street by street. Before, the only record was the shuffle checker behind the Fair button.
+- Privacy follows the table's proof setting: folded cards show once that hand's proof is open. Until then you see your own.
+- The bar TV now shows the same moving chips, sized for the room (one shared file, `chips.js`).

@@ -3,6 +3,8 @@
 // table beside the sponsor, the blind clock and the chip leaders, and the winner at the end. Plain table code:
 // that table, with a QR code to join it. Both use WebSockets (no polling: see the request budget note).
 import qrcode from './vendor/qrcode.js';
+import { calm, chipFlow, chipStack, inMiddle, middleOf, tossChips } from './chips.js';
+const FLOW = chipFlow();
 
 let H; // helpers from app.js: esc, fmt, cardHTML, icon, ordinal
 const app = () => document.getElementById('app');
@@ -66,7 +68,7 @@ const TV = {
   watch(code) {
     if (this.tws && this.table === code) return;
     if (this.tws) { this.tws.onclose = null; try { this.tws.close(); } catch {} }
-    this.table = code; this.T = null;
+    this.table = code; this.T = null; FLOW.reset();
     this.tws = this.socket(`/api/t/${code}/ws`, (s) => { if (this.table !== code) return; this.T = s; if (!this.M) this.offset = s.now - Date.now(); this.render(); });
   },
 
@@ -160,6 +162,7 @@ const TV = {
           ${out.length ? `<div class="tvlab" style="margin-top:.8vh">Just out</div>${out.map((p) => `<div class="tvlead out"><span>${H.ordinal(p.place)}</span><b>${H.esc(p.name)}</b></div>`).join('')}` : ''}</div>
         <div class="tvbox tvjoin">${this.qr(url, 120)}<div>${MARK}<div class="tvlab">Follow along</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>
       </div></div>`;
+    this.flyChips();
   },
 
   renderCash() {
@@ -174,6 +177,25 @@ const TV = {
         <div class="tvbox"><div class="tvlab">Chips</div>${seated.map((p, i) => `<div class="tvlead"><span>${i + 1}</span><b>${H.esc(p.name)}</b><em>${H.fmt(p.stack)}</em></div>`).join('') || '<div class="tvsub">Nobody seated yet</div>'}</div>
         <div class="tvbox tvjoin">${this.qr(url, 150)}<div>${MARK}<div class="tvlab">Scan to join</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>
       </div></div>`;
+    this.flyChips();
+  },
+
+  // Chips travel player -> bet -> pot -> winner, sized for the room. The layer lives outside the redrawn page.
+  flyChips() {
+    const S = this.T, plan = this.plan;
+    this.plan = null;
+    if (!S || !plan || calm()) return;
+    let layer = document.querySelector('.fxlayer');
+    if (!layer) { layer = document.createElement('div'); layer.className = 'fxlayer'; document.body.appendChild(layer); }
+    const q = (x) => middleOf(document.querySelector(x)), size = Math.max(20, innerHeight * 0.036);
+    const pot = q('.tvpot') || q('.tvres') || q('.tvfelt');
+    const toss = (a, b, amount, at, kind) => a && b && tossChips(layer, a, b, amount, at, kind, size);
+    for (const m of plan.moves) {
+      const spot = q(`.tvfelt [data-spot="${m.seat}"]`);
+      if (m.kind === 'bet') toss(q(`.tvseat[data-seat="${m.seat}"] .tvplate`), spot, m.amount, m.at, 'bet');
+      else toss(spot, pot, m.amount, m.at, 'toPot');
+    }
+    if (plan.winAt) Object.entries(S.hand.result.won).forEach(([seat, amount], w) => toss(pot, q(`.tvseat[data-seat="${seat}"] .tvplate`), amount, Math.max(0, plan.winAt - Date.now()) + w * 250, 'win'));
   },
 
   // The featured table, drawn from straight above (big and simple, for across the room).
@@ -181,6 +203,8 @@ const TV = {
     const S = this.T;
     if (!S) return '<div class="tvtable"><div class="tvfelt"><div class="tvcenter tvsub">Finding a table…</div></div></div>';
     const n = S.table.seats.length, h = S.hand;
+    this.plan = FLOW.plan(S);
+    const late = (ms) => (ms > 0 ? `animation-delay:${ms}ms` : '');
     const live = h && h.street !== 'done';
     const pos = (i, rx, ry) => { const a = Math.PI / 2 + i * (2 * Math.PI / n); return { x: 50 + rx * Math.cos(a), y: 50 + ry * Math.sin(a) }; };
     const winners = new Set(h && h.result ? Object.keys(h.result.won).map(Number) : []);
@@ -188,8 +212,8 @@ const TV = {
     if (S.table.settings.sponsor && this.kind === 'm') html += `<div class="tvwm">${S.table.settings.sponsor.hasLogo ? `<img src="/api/m/${this.code}/logo" alt="">` : ''}</div>`;
     html += '<div class="tvcenter">';
     if (h) {
-      html += `<div class="tvboard">${[0, 1, 2, 3, 4].map((i) => (h.board[i] == null ? '<span class="c slot"></span>' : H.cardHTML(h.board[i]))).join('')}</div>`;
-      if (live) html += `<div class="tvpot">Pot ${H.fmt(h.pot)}</div><div class="tvturn">${H.esc(h.names[h.toAct]?.name || '')}'s turn</div>`;
+      html += `<div class="tvboard">${[0, 1, 2, 3, 4].map((i) => (h.board[i] == null ? '<span class="c slot"></span>' : H.cardHTML(h.board[i], FLOW.cardWait(i) ? 'landing' : '').replace('<span class="c', `<span style="${late(FLOW.cardWait(i))}" class="c`))).join('')}</div>`;
+      if (live) html += `<div class="tvpot">${chipStack(inMiddle(h), 6)}Pot ${H.fmt(h.pot)}</div><div class="tvturn">${H.esc(h.names[h.toAct]?.name || '')}'s turn</div>`;
       else if (h.result) html += `<div class="tvres">${Object.entries(h.result.won).map(([s, a]) => `${H.esc(h.names[s]?.name || '')} wins ${H.fmt(a)}${h.result.hands[s] && !h.result.byFold ? ` · ${H.esc(h.result.hands[s].name)}` : ''}`).join('<br>')}</div>`;
     } else html += '<div class="tvsub">Waiting for the next hand…</div>';
     html += '</div>';
@@ -206,8 +230,10 @@ const TV = {
       if (hp && !hp.folded) cards = hp.hole ? hp.hole.map((c) => H.cardHTML(c)).join('') : H.cardHTML(null) + H.cardHTML(null);
       const last = live && h.last.slice().reverse().find((l) => l.seat === i && l.street === h.street);
       const tag = hp && hp.allIn && live ? 'All in' : last ? ({ check: 'Checked', call: `Called ${H.fmt(last.amount)}`, bet: `Bet ${H.fmt(last.to)}`, raise: `Raised to ${H.fmt(last.to)}`, fold: 'Folded' }[last.type] || '') : '';
-      html += `<div class="${cls.join(' ')}" style="left:${p.x}%;top:${p.y}%"><div class="tvcards">${cards}</div><div class="tvplate"><b>${H.esc(s.name)}</b><span>${H.fmt(s.stack)}</span>${tag ? `<i>${tag}</i>` : ''}${!live && h?.result?.won[i] ? `<em>+${H.fmt(h.result.won[i])}</em>` : ''}</div></div>`;
-      if (hp && live && hp.committed > 0) { const b = pos(i, 30, 28); html += `<div class="tvbet" style="left:${b.x}%;top:${b.y}%"><span class="chip"></span>${H.fmt(hp.committed)}</div>`; }
+      html += `<div class="${cls.join(' ')}" data-seat="${i}" style="left:${p.x}%;top:${p.y}%"><div class="tvcards">${cards}</div><div class="tvplate"><b>${H.esc(s.name)}</b><span>${H.fmt(s.stack)}</span>${tag ? `<i>${tag}</i>` : ''}${!live && h?.result?.won[i] ? `<em>+${H.fmt(h.result.won[i])}</em>` : ''}</div></div>`;
+      const b = pos(i, 30, 28), wait = FLOW.betWait(i);
+      html += `<i class="betspot" data-spot="${i}" style="left:${b.x}%;top:${b.y}%"></i>`;
+      if (hp && live && hp.committed > 0) html += `<div class="tvbet ${wait ? 'landing' : ''}" style="left:${b.x}%;top:${b.y}%;${late(wait)}">${chipStack(hp.committed, 5)}${H.fmt(hp.committed)}</div>`;
     });
     if (h && h.button >= 0) { const d = pos(h.button, 36, 36); const a = Math.PI / 2 + h.button * (2 * Math.PI / n) + 0.3; html += `<div class="tvdealer" style="left:${50 + 36 * Math.cos(a)}%;top:${50 + 36 * Math.sin(a)}%">D</div>`; void d; }
     return html + '</div></div>';

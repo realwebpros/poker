@@ -142,7 +142,12 @@ export class Table extends DurableObject {
     if (m) {
       const rec = await this.ctx.storage.get(handKey(Number(m[1])));
       if (!rec) return json({ error: 'No such hand' }, 404);
-      return json(rec.revealed ? rec : sealedView(rec));
+      if (rec.revealed) return json(rec);
+      // Sealed: what the whole table saw, plus your own two cards if you prove it is you.
+      const view = sealedView(rec), pid = request.headers.get('x-pid'), token = request.headers.get('x-token');
+      const seat = pid && token && this.T.auth[pid] === (await sha256Hex(token)) ? rec.dealOrder.find((s) => rec.names[s].pid === pid) : null;
+      if (seat != null) view.holes = { ...view.holes, [seat]: rec.holes[seat] };
+      return json(view);
     }
     return json({ error: 'not found' }, 404);
   }
@@ -550,7 +555,8 @@ export class Table extends DurableObject {
     this.ctx.storage.put(handKey(h.no), rec);
     if (!rec.revealed) T.sealed.push(h.no);
     const winners = Object.entries(h.result.won).map(([s, n]) => `${h.names[s].name} +${n}`).join(', ');
-    T.history.push({ no: h.no, at: h.endedAt, winners, revealed: rec.revealed, board: h.board });
+    T.history.push({ no: h.no, at: h.endedAt, winners, revealed: rec.revealed, board: h.board,
+      net: Object.fromEntries(h.dealOrder.map((s) => [h.names[s].pid.slice(0, 8), (h.result.won[s] || 0) - h.players[s].total])) }); // what the hand cost or made each person
     if (T.history.length > 300) T.history.shift();
     if (h.no > KEEP_HANDS) this.ctx.storage.delete(handKey(h.no - KEEP_HANDS));
 

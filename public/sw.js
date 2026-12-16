@@ -2,8 +2,8 @@
 // Everything tries the network first, so a new version shows on the very next load; the cache is only
 // for opening with no connection. (Cache-first once kept a phone on an old version for a whole visit.)
 // Never caches /index.html by name: the host redirects it, and a cached redirect breaks installed iPhone apps.
-const CACHE = 'sd-v3';
-const SHELL = ['/play', '/style.css', '/js/app.js', '/js/cards.js', '/js/shuffle.js', '/js/evaluator.js', '/js/engine.js', '/manifest.webmanifest', '/icons/icon.svg'];
+const CACHE = 'sd-v4';
+const SHELL = ['/play', '/style.css', '/js/app.js', '/js/chips.js', '/js/cards.js', '/js/shuffle.js', '/js/evaluator.js', '/js/engine.js', '/manifest.webmanifest', '/icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

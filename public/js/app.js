@@ -513,6 +513,16 @@ const UI = { view: store.get('view', innerWidth < innerHeight && innerWidth < 70
 document.body.classList.toggle('four', !!store.get('four', false));
 const FAIR = { checks: new Map(), checkedUpTo: 0, busy: false };
 
+// Chips: casino colours by value, biggest first, so a big bet looks big.
+const CHIP_MS = 620;
+const CHIPS = [[5000, 'gold'], [1000, 'purple'], [500, 'purple'], [100, 'black'], [25, 'green'], [5, 'red'], [1, 'white']];
+function chipColours(amount, max) {
+  const out = [];
+  for (const [v, colour] of CHIPS) while (amount >= v && out.length < max) { out.push(colour); amount -= v; }
+  return out;
+}
+const chipStack = (amount, max) => (amount > 0 ? `<span class="stk">${chipColours(amount, max).map((c) => `<i class="${c}"></i>`).join('')}</span>` : '');
+
 const TABLE = {
   code: null, ws: null, S: null, offset: 0, backoff: 500, timer: null, ping: null, wake: null, closing: false,
 
@@ -521,7 +531,7 @@ const TABLE = {
     this.S = null;
     this.closing = false;
     FAIR.checks = new Map(); FAIR.checkedUpTo = 0;
-    UI.seen = new Set(); UI.chatSeen = Date.now(); UI.raiseOpen = false; UI.pre = null;
+    UI.seen = new Set(); UI.chatSeen = Date.now(); UI.raiseOpen = false; UI.pre = null; UI.sitNext = false; UI.chips = null; UI.betLand = {}; UI.boardAt = 0;
     app.innerHTML = `<div class="game"><div class="topbar">
       <button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
       <div class="title"><b>Loading…</b><span>${code}</span></div></div>
@@ -777,6 +787,7 @@ const TABLE = {
         <div class="topbar">
           <button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
           <div class="title" id="title"></div>
+          <button class="btn small hidden" id="sitout"></button>
           <button class="fair-chip" id="fair">${icon('shield')}<span>Fair</span></button>
           <button class="iconbtn" id="cam" aria-label="Cameras">${icon('video')}</button>
           <button class="iconbtn" id="chat" aria-label="Chat">${icon('chat')}</button>
@@ -789,6 +800,7 @@ const TABLE = {
       game = app.querySelector('.game');
       game.querySelector('#home').onclick = () => go('/play');
       game.querySelector('#fair').onclick = () => this.fairSheet();
+      game.querySelector('#sitout').onclick = () => this.toggleSitOut();
       game.querySelector('#chat').onclick = () => this.chatSheet();
       game.querySelector('#cam').onclick = () => { CAMS.setSound(CAMS.soundOn); this.camSheet(); };
       this.renderCamButton();
@@ -807,6 +819,7 @@ const TABLE = {
     const unread = S.chat.some((m) => m.at > UI.chatSeen && m.pid !== ME.pid);
     game.querySelector('#chat').innerHTML = icon('chat') + (unread ? '<span class="dot"></span>' : '');
     this.renderFairChip();
+    this.renderSitOut();
     this.renderStage();
     this.renderActions();
     if (UI.sheet === 'chat') this.chatSheet(true);
@@ -822,13 +835,52 @@ const TABLE = {
     el.innerHTML = bad ? `${icon('warn')}<span>${bad} failed</span>` : `${icon('shield')}<span>${good ? `${good} checked` : 'Fair'}</span>`;
   },
 
+  // Sit out lives in the top bar (wide screens) and the table menu, so the betting buttons never replace it.
+  // In the middle of a hand it waits for the hand to end: sitting out at once would fold your cards.
+  canSitOut() {
+    const S = this.S;
+    const seat = S.me.seat >= 0 ? S.table.seats[S.me.seat] : null;
+    return !!seat && !seat.place && !(st().mode !== 'cash' && S.table.status === 'finished');
+  },
+  inMyHand() {
+    const h = this.S.hand, me = h && h.players[this.S.me.seat];
+    return !!me && h.street !== 'done' && !me.folded;
+  },
+  sitOutLabel() {
+    if (this.S.table.seats[this.S.me.seat].away) return "I'm back";
+    return UI.sitNext ? 'Sitting out next hand' : 'Sit out';
+  },
+  toggleSitOut() {
+    if (!this.canSitOut()) return;
+    const away = this.S.table.seats[this.S.me.seat].away;
+    if (!away && this.inMyHand()) {
+      UI.sitNext = !UI.sitNext;
+      toast(UI.sitNext ? 'You will sit out after this hand' : 'You are staying in');
+      return this.renderSitOut();
+    }
+    UI.sitNext = false;
+    this.send({ t: 'away', on: !away });
+  },
+  renderSitOut() {
+    const b = app.querySelector('#sitout');
+    if (!b) return;
+    const can = this.canSitOut();
+    if (!can) UI.sitNext = false;
+    if (UI.sitNext && !this.inMyHand()) { UI.sitNext = false; if (!this.S.table.seats[this.S.me.seat].away) this.send({ t: 'away', on: true }); }
+    b.classList.toggle('hidden', !can);
+    if (!can) return;
+    b.classList.toggle('on', !!UI.sitNext);
+    b.innerHTML = `${icon('coffee')} ${this.sitOutLabel()}`;
+  },
+
   // ---------- the table drawing ----------
   renderStage() {
     const S = this.S;
     const stage = app.querySelector('#stage');
     stage.classList.toggle('story', UI.view === 'story');
     stage.classList.toggle('across', UI.view === 'across');
-    if (UI.view === 'story') return this.renderStory();
+    if (UI.view === 'story') { UI.chips = this.chipSnap(); return this.renderStory(); }
+    const fx = this.planChips();
     const n = S.table.seats.length;
     const mySeat = S.me.seat;
     const base = mySeat >= 0 ? mySeat : 0;
@@ -836,6 +888,7 @@ const TABLE = {
     const live = h && h.street !== 'done';
     // On a tall phone screen the felt fills the width, so seats hug it a little tighter at the sides.
     const tall = innerWidth < innerHeight;
+    const betPos = (seat) => (seat === mySeat && !tall ? { x: 61, y: 80 } : pos(seat, 31, 30)); // mine sits beside my cards on a wide screen
     const pos = (seat, rx, ry) => {
       const a = Math.PI / 2 + ((seat - base + n) % n) * (2 * Math.PI / n);
       if (tall && rx === 50) rx = 42;
@@ -856,12 +909,12 @@ const TABLE = {
       html += '<div class="board">';
       for (let i = 0; i < 5; i++) {
         const c = h.board[i];
-        html += c == null ? '<span class="c slot"></span>' : cardHTML(c, `${fresh(`${h.no}:b${i}:${c}`)} ${winCards.size && !winCards.has(c) ? 'dim' : ''} ${winCards.has(c) ? 'win' : ''}`).replace('<span class="c', `<span style="animation-delay:${i < 3 ? i * 160 : 0}ms" class="c`);
+        html += c == null ? '<span class="c slot"></span>' : cardHTML(c, `${fresh(`${h.no}:b${i}:${c}`)} ${winCards.size && !winCards.has(c) ? 'dim' : ''} ${winCards.has(c) ? 'win' : ''}`).replace('<span class="c', `<span style="animation-delay:${Math.max(0, fx.boardAt - Date.now()) + (i < 3 ? i * 160 : 0)}ms" class="c`);
       }
       html += '</div>';
       if (live) {
         const turn = h.toAct === S.me.seat ? '<b>Your turn</b>' : `<b>${esc(h.names[h.toAct]?.name || '')}'s turn</b>`;
-        html += `<div class="pot">Pot ${fmt(h.pot)}</div><div class="whoseturn">${turn}</div><div class="ticker">${this.tickerText(h)}</div>`;
+        html += `<div class="pot">${chipStack(h.pot - Object.values(h.players).reduce((a, p) => a + p.committed, 0), 6)}Pot ${fmt(h.pot)}</div><div class="whoseturn">${turn}</div><div class="ticker">${this.tickerText(h)}</div>`;
       }
       else if (h.result) html += `<div class="result">${this.resultText(h)}</div>`;
     }
@@ -920,9 +973,11 @@ const TABLE = {
         <div class="cards">${cards}</div>
         <div class="plate" data-anchor><div class="nm">${esc(s.name)}${s.host ? ' ★' : ''}${s.bot ? ' <span class="bottag">bot</span>' : ''}</div><div class="st">${fmt(s.stack)}</div>${tagline ? `<div class="tagline ${tg}">${tagline}</div>` : ''}${timer}</div>
         ${extra.join('')}${s.me && hp && hp.hole && live && !hp.folded ? `<div class="myhand">${esc(myHandName(hp.hole, h.board))}</div>` : ''}</div>`;
+      const b = betPos(i);
+      html += `<i class="betspot" data-spot="${i}" style="left:${b.x}%;top:${b.y}%"></i>`;
       if (hp && live && hp.committed > 0) {
-        const b = pos(i, 31, 30);
-        html += `<div class="bet" style="left:${b.x}%;top:${b.y}%"><span class="chip"></span>${fmt(hp.committed)}</div>`;
+        const wait = (UI.betLand?.[i] || 0) - Date.now(); // chips still in the air: the pile shows up when they land
+        html += `<div class="bet ${wait > 0 ? 'landing' : ''}" style="left:${b.x}%;top:${b.y}%${wait > 0 ? `;animation-delay:${wait}ms` : ''}">${chipStack(hp.committed, 5)}<span>${fmt(hp.committed)}</span></div>`;
       }
     });
     if (h) {
@@ -943,7 +998,8 @@ const TABLE = {
     stage.querySelectorAll('[data-sit]').forEach((b) => (b.onclick = () => this.sit(Number(b.dataset.sit))));
     this.wireView(stage);
     this.actionFx(h);
-    this.winFx(h);
+    this.flyChips(fx.moves);
+    this.winFx(h, Math.max(0, fx.winAt - Date.now()));
     // chat bubbles over seats
     const recentChat = S.chat.filter((m) => Date.now() + this.offset - m.at < 5000 && !UI.popped.has(m.at + m.pid));
     for (const m of recentChat) {
@@ -1161,34 +1217,101 @@ const TABLE = {
     });
   },
 
+  // ---------- chips on the move: player -> their bet -> the pot -> the winner ----------
+  chipSnap() {
+    const h = this.S.hand;
+    return { table: this.S.table.id, no: h ? h.no : 0, len: h ? h.log.length : 0, bets: h ? Object.fromEntries(Object.entries(h.players).map(([k, p]) => [k, p.committed])) : {} };
+  },
+
+  // What moved since the last update, read from the hand's public log. Nothing is replayed when you first open a
+  // table, come back to the tab, or ask your device for less motion.
+  planChips() {
+    const h = this.S.hand, was = UI.chips, now = Date.now();
+    const plan = { moves: [], boardAt: 0, winAt: 0 };
+    UI.chips = this.chipSnap();
+    const same = was && h && was.table === this.S.table.id && was.no === h.no;
+    if (!same) UI.betLand = {};
+    if (same) { plan.boardAt = UI.boardAt || 0; } else UI.boardAt = 0;
+    if (!h || !was || was.table !== this.S.table.id || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return plan;
+    const bets = same ? { ...was.bets } : {};
+    let t = 0;
+    const gather = () => {
+      const from = Object.entries(bets).filter(([, v]) => v > 0);
+      if (!from.length) return;
+      for (const [seat, amount] of from) { plan.moves.push({ kind: 'toPot', seat, amount, at: t }); bets[seat] = 0; }
+      t += CHIP_MS + 120;
+    };
+    for (const l of h.log.slice(same ? was.len : 0)) {
+      if (l.type === 'deal') { gather(); if (!plan.dealt) { plan.dealt = true; plan.boardAt = UI.boardAt = now + t; } continue; }
+      const add = l.to != null ? l.to - (bets[l.seat] || 0) : l.amount || 0;
+      if (!(add > 0)) continue;
+      plan.moves.push({ kind: 'bet', seat: l.seat, amount: add, at: t });
+      bets[l.seat] = (bets[l.seat] || 0) + add;
+      UI.betLand[l.seat] = now + t + CHIP_MS - 60;
+      t += ['sb', 'bb'].includes(l.type) ? 150 : CHIP_MS;
+    }
+    if (h.street === 'done' && h.result) { gather(); plan.winAt = now + t; }
+    return plan;
+  },
+
+  flyChips(moves) {
+    const layer = document.querySelector('.fxlayer');
+    if (!layer || !moves.length) return;
+    const mid = (el) => { const r = el?.getBoundingClientRect(); return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    for (const m of moves) {
+      const spot = mid(document.querySelector(`#stage [data-spot="${m.seat}"]`));
+      const plate = mid(document.querySelector(`#stage .seat[data-seat="${m.seat}"] .plate`));
+      const pot = this.potXY();
+      const [a, b] = m.kind === 'bet' ? [plate, spot] : [spot, pot];
+      if (a && b) this.tossChips(layer, a, b, m.amount, m.at, m.kind);
+    }
+  },
+
+  potXY() {
+    const r = (document.querySelector('#stage .pot') || document.querySelector('#stage .result') || document.querySelector('#stage .felt'))?.getBoundingClientRect();
+    return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  },
+
+  tossChips(layer, a, b, amount, at, kind) {
+    chipColours(amount, kind === 'win' ? 12 : 7).forEach((colour, i) => {
+      const c = document.createElement('i');
+      c.className = `flychip ${colour}`;
+      c.dataset.fly = kind;
+      const jx = (Math.random() - 0.5) * 18, jy = (Math.random() - 0.5) * 10;
+      c.style.left = `${a.x}px`; c.style.top = `${a.y}px`;
+      layer.appendChild(c);
+      const dx = b.x - a.x, dy = b.y - a.y, lift = Math.min(46, Math.hypot(dx, dy) * 0.16);
+      const move = c.animate([
+        { transform: 'translate(0, 0) scale(.75)', opacity: 0 },
+        { transform: `translate(${dx * 0.08}px, ${dy * 0.08 - lift * 0.4}px) scale(1.05)`, opacity: 1, offset: 0.1 },
+        { transform: `translate(${dx * 0.5 + jx}px, ${dy * 0.5 - lift + jy}px) scale(1.2)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(${dx + jx * 0.5}px, ${dy + jy * 0.5}px) scale(1)`, opacity: 1, offset: 0.93 },
+        { transform: `translate(${dx}px, ${dy}px) scale(.95)`, opacity: 0 },
+      ], { duration: kind === 'win' ? CHIP_MS * 1.5 : CHIP_MS, delay: at + i * (kind === 'win' ? 55 : 28), easing: 'cubic-bezier(.35,0,.25,1)', fill: 'both' });
+      move.onfinish = move.oncancel = () => c.remove();
+    });
+  },
+
   // A hand just ended: slide chips from the middle of the table to each winner, and pop up what they won.
-  winFx(h) {
+  winFx(h, wait = 0) {
     if (!h || !h.result || UI.wonShown === `${this.S.table.id}:${h.no}`) return;
     UI.wonShown = `${this.S.table.id}:${h.no}`;
     const layer = document.querySelector('.fxlayer');
-    const from = (document.querySelector('#stage .board') || document.querySelector('#stage .felt'))?.getBoundingClientRect();
+    const from = this.potXY();
     if (!layer || !from) return;
-    const fx = from.left + from.width / 2, fy = from.top + from.height / 2;
     Object.entries(h.result.won).forEach(([seat, amount], w) => {
       const plate = document.querySelector(`#stage .seat[data-seat="${seat}"] .plate`);
       if (!plate || !(amount > 0)) return;
       const r = plate.getBoundingClientRect();
       const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
-      const n = Math.min(10, 4 + Math.round(Math.log2(1 + amount / Math.max(1, st().bb))));
-      for (let i = 0; i < n; i++) {
-        const c = document.createElement('div');
-        c.className = 'potchip';
-        const jx = (Math.random() - 0.5) * 26, jy = (Math.random() - 0.5) * 14;
-        c.style.cssText = `left:${fx + jx}px;top:${fy + jy}px;--dx:${tx - fx - jx}px;--dy:${ty - fy - jy}px;animation-delay:${w * 250 + i * 55}ms`;
-        layer.appendChild(c);
-        setTimeout(() => c.remove(), 1000 + w * 250 + i * 55);
-      }
+      const at = wait + w * 250;
+      if (!document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.tossChips(layer, from, { x: tx, y: ty }, amount, at, 'win');
       const pop = document.createElement('div');
       pop.className = 'winpop';
       pop.textContent = `${Number(seat) === this.S.me.seat ? 'You win' : (h.names?.[seat]?.name || 'Wins')} +${fmt(amount)}`;
-      pop.style.cssText = `left:${tx}px;top:${r.top - 6}px;animation-delay:${w * 250 + 600}ms`;
+      pop.style.cssText = `left:${tx}px;top:${r.top - 6}px;animation-delay:${at + CHIP_MS}ms`;
       layer.appendChild(pop);
-      setTimeout(() => pop.remove(), 3200 + w * 250);
+      setTimeout(() => pop.remove(), 3400 + at);
     });
   },
 
@@ -1296,7 +1419,7 @@ const TABLE = {
       if (S.me.host && mode === 'tourney' && S.table.status === 'waiting') parts.push(`<button class="btn primary" data-do="start">${icon('play')} Start tournament</button>`);
       if (S.me.host && mode === 'tourney' && S.table.status === 'finished') parts.push(`<button class="btn primary" data-do="reset">${icon('refresh')} Play again</button>`);
       if (seat.away) parts.push(`<button class="btn primary" data-do="back">I'm back</button>`);
-      else if (!(mode !== 'cash' && S.table.status === 'finished') && !seat.place) parts.push(`<button class="btn" data-do="away">${icon('coffee')} Sit out</button>`);
+      else if (!(mode !== 'cash' && S.table.status === 'finished') && !seat.place) parts.push(`<button class="btn sitlow" data-do="away">${icon('coffee')} Sit out</button>`);
       if (mode === 'mtt') parts.push(`<a class="btn ghost" href="/m/${S.tourney.mtt}" data-go>${icon('trophy')} Standings</a>`);
       else if (!(mode === 'tourney' && (S.table.status === 'running' || S.table.status === 'paused') && seat.stack > 0)) parts.push(`<button class="btn ghost" data-do="stand">${icon('out')} Leave seat</button>`);
     }
@@ -1373,6 +1496,7 @@ const TABLE = {
     const mtt = S.tourney && S.tourney.mtt;
     let html = mtt ? `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('trophy')} Tournament standings</button>`
       : `<button class="btn primary" id="share" style="width:100%;margin-bottom:14px">${icon('share')} Invite friends · code ${S.table.id}</button>`;
+    if (this.canSitOut()) html += `<button class="btn" id="msit" style="width:100%;margin-bottom:14px">${icon('coffee')} ${this.sitOutLabel()}</button>`;
     html += rows.map(([a, b]) => `<div class="list-item"><span class="muted">${a}</span><b>${esc(b)}</b></div>`).join('');
     html += `<a class="list-item" href="/tv/${S.tourney?.mtt || S.table.id}" target="_blank"><span>${icon('tv')} Show on a TV</span><span class="small muted">big screen for the room</span></a>`;
     html += `<label class="toggle list-item"><span><b>Four-colour cards</b><small>Diamonds blue, clubs green: easier to tell apart at a glance.</small></span><input type="checkbox" class="switch" id="four" ${store.get('four', false) ? 'checked' : ''}></label>`;
@@ -1402,6 +1526,7 @@ const TABLE = {
       this.wireView(el);
       el.querySelector('#share').onclick = () => (mtt ? go(`/m/${mtt}`) : shareLink(S.table.id, s.name));
       el.querySelector('#places')?.addEventListener('click', () => this.standings());
+      const ms = el.querySelector('#msit'); if (ms) ms.onclick = () => { closeSheet(); this.toggleSitOut(); };
       el.querySelector('#four').onchange = (e) => { store.set('four', e.target.checked); document.body.classList.toggle('four', e.target.checked); };
       el.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => {
         const a = b.dataset.h;

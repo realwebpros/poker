@@ -34,7 +34,7 @@ for (let k = 0; k < 200 && (!did || won < 1); k++) {
     await page.click('.actions [data-a="raise"]');
     did = true; continue;
   }
-  if (await page.$('.potchip')) { await sleep(330); await page.screenshot({ path: OUT + `f2-win-${VIEW}-${won}.png` }); won++; await sleep(1500); }
+  if (await page.$('[data-fly="win"]')) { await sleep(330); await page.screenshot({ path: OUT + `f2-win-${VIEW}-${won}.png` }); won++; await sleep(1500); }
   if (did && await page.$('.actions [data-a="call"]')) await page.click('.actions [data-a="call"]').catch(() => {});
 }
 console.log('win shots', won, 'errors', logs);

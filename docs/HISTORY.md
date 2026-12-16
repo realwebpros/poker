@@ -229,3 +229,12 @@ picker. Before this the TV only showed the brand when there was no sponsor. Shot
 - Claim email and /admin claims table show "Pay to".
 - Why: the owner asked whether Web Pros or an employer can offer cash with free entry (yes: no entry fee, no pot, prize only from the sponsor; employee prizes are taxable pay), and called the claim form clunky since we already have the info.
 - Tremendous gift cards are on hold (NEXT.md has the terms findings).
+
+## 2026-12-16: chips that move, and Sit out stays put
+
+From the first cash-prize test game (one person and five bots, 555 hands, every proof verified, chips in = chips out in every hand):
+- **Chips travel**: player -> their bet -> the pot -> the winner, in casino colours, with piles on the felt. The board
+  cards and the winner's chips wait until the bets are in. Before, bets just appeared as a number.
+- **Sit out** moved to the top bar on computers (table menu on phones). It used to live in the bottom bar, where the
+  betting buttons replaced it. Pressed mid-hand, it waits for the hand to end instead of folding your cards.
+- On a computer your seat ran about 30px under the bottom bar; it now rests on the rim above it.

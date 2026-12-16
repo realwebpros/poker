@@ -3,10 +3,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import { whois, seatName } from './members.js';
 import { nextDeal, startHand, act, legal, timeoutAction, pot } from '../public/js/engine.js';
+import { revealAfter } from './reveal.js';
 import { botMove, botStyle } from '../public/js/bot.js';
 import { DRAND, roundAt, roundTime, randomHex, sha256Hex, hexToBytes, shuffleDeck } from '../public/js/shuffle.js';
 
-const IDLE_REVEAL_MS = 30 * 60 * 1000; // sealed proofs open after 30 quiet minutes
 const DELETE_AFTER_MS = 45 * 24 * 3600 * 1000; // an untouched table is removed after 45 days
 const PAUSE_AFTER_FOLD = 2500;
 const PAUSE_AFTER_SHOWDOWN = 6000;
@@ -396,7 +396,7 @@ export class Table extends DurableObject {
       }
       this.afterAction();
     }
-    if (now - T.lastActivity > IDLE_REVEAL_MS && T.sealed.length) await this.revealAll();
+    if (now - T.lastActivity > revealAfter(T) && T.sealed.length) await this.revealAll();
     if (now - T.lastActivity > DELETE_AFTER_MS) {
       await this.ctx.storage.deleteAll();
       this.T = null;
@@ -411,7 +411,7 @@ export class Table extends DurableObject {
     if (T.pending && T.nextAt) times.push(T.nextAt);
     if (T.hand && T.hand.street !== 'done' && T.deadline) times.push(T.deadline);
     if (T.mtt && T.mtt.reportDue) times.push(T.mtt.retryAt || Date.now() + 3000);
-    if (T.sealed.length) times.push(T.lastActivity + IDLE_REVEAL_MS + 1000);
+    if (T.sealed.length) times.push(T.lastActivity + revealAfter(T) + 1000);
     times.push(T.lastActivity + DELETE_AFTER_MS + 1000);
     await this.ctx.storage.setAlarm(Math.max(Date.now() + 10, Math.min(...times)));
   }

@@ -265,3 +265,5 @@ From the first cash-prize test game (one person and five bots, 555 hands, every 
 - They used to open after every hand, so a player could look up what others had folded while still playing them. Now they
   open when the game ends, like regular tables. Every hand can still be checked then. Practice is unchanged.
 - Decided against warnings or monitoring: every device checks proofs by itself, so nobody could tell who is studying whom.
+- A paused tournament, or one where only bots are still acting, no longer opens its proofs after 30 quiet minutes: it
+  takes a full day (`src/reveal.js`), so only an abandoned one opens early. Cash tables keep the 30 minutes.

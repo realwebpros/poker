@@ -42,3 +42,9 @@ Listed on webpros.net/work (Free public sites card: web, phone app, bar TV; "Fre
 - [x] /admin Sponsor orders card (12-18).
 - [x] /admin Start now for sponsored games (12-18).
 - [x] Short nights (12-18): fewer than 2 players at the start time -> sign-ups stay open 15 min (a 2nd player starts it at once) -> then per game `sponsor.alone`: 'cancel' (default) or 'win' (lone player gets 1st). Emails the team + a self-serve sponsor. A cancelled PAID night earns a free re-run (Scott 12-18): Lobby order `credits`/`reruns`/`rerunKey`, sponsor books it at `/sponsors/rerun/?o=&k=` (link in the cancel email, also on the /admin order card); terms say so. Test `node test/rerun.mjs`.
+- [ ] **Plug-in TV kit for bars** (Scott 12-18: yes). A Fire TV Stick set up at the bench: registered to the Web Pros Amazon account,
+      Simpleshow TV app + the "starts by itself" grant (~/simpleshow/tv-app/README "Kit setup"), paired to a Simpleshow channel
+      in OUR account whose one slide is `abesden.com/tv/<venue>`, bar's Wi-Fi pre-entered if they send it, shipped with the
+      remote and a one-line card. Cost ~$40-50 stick + shipping + Simpleshow $2-4/mo. Then an add-on on /sponsors/start/
+      (or free with the four-night pack). FIRST: test on Scott's own stick (Zippy test game, Sun 12-20 7 pm, slide
+      abesden.com/tv/zippy): chip animations smooth? connected all evening? switches from countdown to the live table by itself?

@@ -48,3 +48,8 @@ Listed on webpros.net/work (Free public sites card: web, phone app, bar TV; "Fre
       remote and a one-line card. Cost ~$40-50 stick + shipping + Simpleshow $2-4/mo. Then an add-on on /sponsors/start/
       (or free with the four-night pack). FIRST: test on Scott's own stick (Zippy test game, Sun 12-20 7 pm, slide
       abesden.com/tv/zippy): chip animations smooth? connected all evening? switches from countdown to the live table by itself?
+- [ ] **Name (Scott thinking, 12-18):** "Abe's Den" is hard to remember. Even Scott says "Abe's place" or forgets it. He owns
+      luckyducky.app (Porkbun, parked) and likes a cute duck mascot. Concern raised: "Lucky Ducky" / "Lucky Duck" are registered
+      for gaming and bingo machines (a cartoon-duck logo), and DuckyLuck / 1uckyDuck are casinos. Options: a lawyer clearance
+      check, or file our own trademark application (the examiner checks for conflicts), or go ahead and rebrand if a letter
+      ever comes. If renamed: keep abesden.com forwarding (Google sign-in origin, Stripe "ABES DEN", TV addresses, emails).

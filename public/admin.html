@@ -32,6 +32,8 @@
   .tk summary b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .tk .msg { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 10px 12px; margin: 10px 0; font-size: 14.5px; }
   .tk .note { font-size: 13.5px; color: var(--ink-2); margin: 4px 0; }
+  .so .facts { font-size: 13.5px; color: var(--ink-2); margin: 8px 0; line-height: 1.6; } .so .facts b { color: var(--ink); font-weight: 600; }
+  .so .nights a { margin-right: 10px; }
   .tk .tacts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; } .tk .tacts input { flex: 1; min-width: 180px; }
   .tabs { display: flex; gap: 6px; margin-bottom: 8px; } .tabs button.on { background: var(--ink); color: #fff; }
   @media (max-width: 560px) { .adm form.spf { grid-template-columns: 1fr; } }
@@ -45,6 +47,7 @@
     <button class="btn small" id="refresh">Refresh</button>
   </div>
   <div id="tickets"></div>
+  <div id="orders"></div>
   <div id="out"><div class="card-panel">Loading…</div></div>
 </div>
 <script type="module">
@@ -237,7 +240,7 @@ $('#out').addEventListener('click', (e) => {
     setTimeout(load, 1500);
   };
 });
-$('#refresh').onclick = () => { load(); loadTickets(); };
+$('#refresh').onclick = () => { load(); loadTickets(); loadOrders(); };
 // Contact tickets: every message from abesden.com/contact/, also emailed to the address below.
 const TK = { show: 'open', list: [], to: null };
 const ABOUT = { bar: 'Bar', sponsor: 'Sponsor', team: 'Team', player: 'Player', other: 'Other' };
@@ -280,6 +283,54 @@ $('#tickets').addEventListener('click', async (e) => {
   if (r.ok) loadTickets(); else alert('Could not save');
 });
 loadTickets();
+
+// Sponsor orders: every "Sponsor a game" checkout from abesden.com/sponsors/start/.
+const SO = { show: 'paid', list: [] };
+const PLAN = { one: ['One night', 49], four: ['Four nights', 149] };
+async function loadOrders() {
+  const r = await fetch('/api/admin/sponsor-orders', { headers: AH() });
+  if (!r.ok) return;
+  SO.list = (await r.json()).orders; drawOrders();
+}
+function drawOrders() {
+  const paid = SO.list.filter((o) => o.status === 'done');
+  const unpaid = SO.list.filter((o) => o.status !== 'done' && !o.hidden);
+  const money = paid.filter((o) => !o.test).reduce((n, o) => n + (PLAN[o.plan]?.[1] || 0), 0);
+  const shown = SO.show === 'paid' ? paid : unpaid;
+  const day = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const pill = (o) => o.status === 'done' ? '<span class="pill green">paid</span>' : o.status === 'making' ? '<span class="pill amber">setting up</span>' : '<span class="pill">not paid</span>';
+  $('#orders').innerHTML = `<div class="card-panel"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2 style="margin:0">Sponsor orders</h2>
+    <span class="small muted">${paid.filter((o) => !o.test).length} paid · <b>$${money.toLocaleString()}</b> taken · <a href="/sponsors/start/" target="_blank">order page</a></span></div>
+    <div class="tabs" style="margin-top:10px"><button class="btn small ${SO.show === 'paid' ? 'on' : 'ghost'}" data-soshow="paid">Paid (${paid.length})</button><button class="btn small ${SO.show === 'unpaid' ? 'on' : 'ghost'}" data-soshow="unpaid">Not paid (${unpaid.length})</button></div>
+    ${shown.map((o) => { const d = o.done || {}; const [label, price] = PLAN[o.plan] || [o.plan, 0];
+      return `<details class="tk so" data-id="${o.id}"><summary>${pill(o)}${o.test ? '<span class="pill amber">test</span>' : ''}<b>${esc(o.business)} · ${label}, $${price}</b><span class="small muted">${ago(Date.now() - (o.paidAt || o.at))}</span></summary>
+      <div class="facts">
+        <div><b>${esc(o.email)}</b>${o.phone ? ` · ${esc(o.phone)}` : ''}${o.url ? ` · <a href="${esc(/^https?:/.test(o.url) ? o.url : 'https://' + o.url)}" target="_blank" rel="noopener">${esc(o.url)}</a>` : ''}</div>
+        <div>Prizes: ${(o.prizes || []).map((p, i) => `${['1st', '2nd', '3rd'][i]} ${esc(p)}`).join(', ')}${o.value ? ` (worth $${esc(o.value)})` : ''} · vouchers used at ${esc(o.redeemAt || '')}</div>
+        ${d.codes ? `<div class="nights">Nights: ${d.codes.map((c) => `<a href="/m/${c.code}" target="_blank">${day(c.startAt)} (${c.code})</a>`).join('')}</div>` : `<div>First night was to be ${day(o.startAt)}</div>`}
+        <div>TV: <a href="/tv/${esc(o.venue)}" target="_blank">abesden.com/tv/${esc(o.venue)}</a>${d.key ? ` · <a href="/report/${esc(o.venue)}#k=${esc(d.key)}" target="_blank">their report</a>` : ''}</div>
+        <div class="muted">Ordered ${new Date(o.at).toLocaleString()}${o.paidAt ? ` · paid ${new Date(o.paidAt).toLocaleString()}` : ''} · ${o.id}</div>
+      </div>
+      <div class="tacts"><a class="btn small primary" href="mailto:${encodeURIComponent(o.email)}?subject=${encodeURIComponent(`Your Abe’s Den game night`)}">Email them</a>
+        ${o.status !== 'done' ? `<button class="btn small" data-socheck>Check with Stripe</button><button class="btn small ghost" data-sohide>Hide</button>` : ''}<span class="small muted" data-somsg></span></div></details>`; }).join('') || `<div class="empty">${SO.show === 'paid' ? 'No paid orders yet.' : 'No unpaid orders. Someone who starts checkout and stops shows here.'}</div>`}</div>`;
+}
+$('#orders').addEventListener('click', async (e) => {
+  const sh = e.target.closest('[data-soshow]'); if (sh) { SO.show = sh.dataset.soshow; return drawOrders(); }
+  const box = e.target.closest('.so'); if (!box) return;
+  const msg = box.querySelector('[data-somsg]');
+  if (e.target.closest('[data-socheck]')) {
+    msg.textContent = 'Asking Stripe…';
+    const j = await (await fetch('/api/admin/sponsor-check', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify({ id: box.dataset.id }) })).json().catch(() => ({ error: 'Could not ask' }));
+    if (j.error) msg.textContent = j.error;
+    else if (j.status === 'done') { msg.textContent = j.made ? 'Paid: the games are made and the emails sent.' : 'Already paid.'; setTimeout(loadOrders, 1200); }
+    else msg.textContent = j.stripe === 'expired' ? 'Not paid: they left the card page and it expired.' : 'Not paid yet: the card page is still open.';
+  }
+  if (e.target.closest('[data-sohide]')) {
+    await fetch('/api/admin/sponsor-hide', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify({ id: box.dataset.id, hidden: true }) });
+    loadOrders();
+  }
+});
+loadOrders();
 
 load();
 setInterval(() => { if (!document.hidden && !document.querySelector('#spformwrap form') && !document.querySelector('.detail:not([hidden])')) load(); }, 30000); // only while the admin page is open and visible

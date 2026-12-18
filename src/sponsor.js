@@ -98,6 +98,19 @@ async function finish(env, newCode, id) {
   }
 }
 
+// /admin "Check with Stripe": the payment state of one order, and the games made if it was paid but never finished.
+export async function checkOrder(env, newCode, id) {
+  if (!/^so[a-f0-9]{20}$/.test(id)) return { error: 'Bad order id' };
+  const { order } = await (await lobbyOf(env).fetch('https://lobby/so-get?id=' + id)).json();
+  if (!order) return { error: 'No such order' };
+  if (order.status === 'done') return { status: 'done' };
+  if (!order.sid) return { error: 'No Stripe checkout is saved for this order (orders from before 12-18 have none). Look it up in Stripe by their email.' };
+  let s;
+  try { s = await stripe(env, 'checkout/sessions/' + order.sid); } catch (e) { return { error: e.message + (order.test !== isTestKey(env) ? ' (this order was made in ' + (order.test ? 'test' : 'live') + ' mode)' : '') }; }
+  if (s.payment_status !== 'paid') return { status: 'unpaid', stripe: s.status }; // open = still on the card page, expired = gave up
+  try { await finish(env, newCode, id); return { status: 'done', made: true }; } catch (e) { return { error: 'Paid, but the games could not be made: ' + e.message }; }
+}
+
 async function mailOut(env, o, d) {
   if (!mailReady(env)) return;
   const base = 'https://abesden.com';
@@ -149,6 +162,7 @@ export async function sponsorRoute(request, env, url, { newCode }) {
     if (env.DEV && env.STRIPE_SECRET_KEY === 'sk_test_dev') return json({ url: null, dev: o.id, venue: o.venue }); // local tests only: no Stripe call
     try {
       const s = await stripe(env, 'checkout/sessions', f);
+      await lpost(env, '/so-sid', { id: o.id, sid: s.id });
       return json({ url: s.url });
     } catch (e) { return json({ error: e.message }, 503); }
   }

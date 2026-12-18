@@ -8,7 +8,7 @@ import { Tourney, cleanVenue } from './tourney.js';
 import { sha256Hex } from '../public/js/shuffle.js';
 import { googleEmail } from './google.js';
 import { venueReport } from '../public/js/venuereport.js';
-import { sponsorRoute, makeSponsored } from './sponsor.js';
+import { sponsorRoute, makeSponsored, checkOrder } from './sponsor.js';
 
 export { Table, Tourney, Members };
 
@@ -287,6 +287,14 @@ export default {
       if (r) return r;
     }
     if (path === '/api/admin/sponsor-orders') return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/so-list');
+    if (path === '/api/admin/sponsor-check' && request.method === 'POST') { // ask Stripe about one order; makes the games if it was paid
+      const b = await request.json().catch(() => ({}));
+      return json(await checkOrder(env, newCode, String(b.id || '')));
+    }
+    if (path === '/api/admin/sponsor-hide' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      return env.LOBBY.get(env.LOBBY.idFromName('lobby')).fetch('https://lobby/so-hide', { method: 'POST', body: JSON.stringify({ id: String(b.id || ''), hidden: !!b.hidden }) });
+    }
     if (path === '/api/rankings') {
       const period = url.searchParams.get('period') === 'all' ? 'all' : 'month';
       return env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/rankings', { method: 'POST', body: JSON.stringify({ period, pid: request.headers.get('x-pid') || '' }) });
@@ -418,6 +426,15 @@ export class Lobby extends DurableObject {
       if (o) await this.ctx.storage.put('so:' + id, url.pathname === '/so-done' ? { ...o, status: 'done', done, paidAt: Date.now() } : { ...o, status: 'pending' });
       return json({ ok: true });
     }
+    if (url.pathname === '/so-sid' || url.pathname === '/so-hide') { // remember the Stripe session; hide an unpaid order from /admin
+      const { id, sid, hidden } = await request.json();
+      const o = await this.ctx.storage.get('so:' + id);
+      if (!o) return json({ error: 'No such order' }, 404);
+      if (url.pathname === '/so-sid') o.sid = sid; else o.hidden = !!hidden;
+      await this.ctx.storage.put('so:' + id, o);
+      return json({ ok: true });
+    }
+    if (url.pathname === '/so-get') return json({ order: (await this.ctx.storage.get('so:' + url.searchParams.get('id'))) || null });
     if (url.pathname === '/so-list') {
       const rows = [...(await this.ctx.storage.list({ prefix: 'so:' })).values()].sort((a, b) => b.at - a.at).slice(0, 100);
       return json({ orders: rows.map(({ tz, ...o }) => o) });

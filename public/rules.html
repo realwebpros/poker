@@ -9,7 +9,7 @@
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@700;800;900&display=swap">
-<link rel="stylesheet" href="/site.css?v=mxqi9jfe">
+<link rel="stylesheet" href="/site.css?v=mxtegh2p">
 <link rel="stylesheet" href="/doc.css"></head><body>
 <header class="nav"><a class="logo" href="/"><img src="/logo.svg" alt="">Abe’s Den</a>
   <nav><a href="/" class="">Home</a><a href="/friends/" class="">Game night</a><a href="/teams/" class="">For teams</a><a href="/bars/" class="">For bars</a><a href="/sponsors/" class="">Sponsors</a><a href="/fair" class="">Fair shuffle</a><a href="/contact/" class="">Contact</a></nav>
@@ -43,7 +43,7 @@ try {
   <p>Open to legal residents of the 50 United States and the District of Columbia${esc(excl)}, who are 18 or older (or the age of majority where they live, if higher) when they enter${sp.domain ? `, and who sign in with an email address ending in @${esc(sp.domain)}` : ''}.${sp.private ? ' This tournament is by invitation: it is not listed publicly.' : ''} Employees of the Sponsor and the Administrator, and members of their households, may not enter. One entry per person: one free member account, verified by email. A person found using more than one account is disqualified.</p>
 
   <h2>3. How to enter</h2>
-  <p>Sign in or create a free member account at wpn.us, open this tournament (code <b>${esc(t.id)}</b>) and sign up before it starts. Sign-ups close at the start: <b>${esc(start)}</b>. Up to ${t.maxSeats} players may enter, first come first served.</p>
+  <p>Sign in or create a free member account at wpn.us, open this tournament (code <b>${esc(t.id)}</b>) and sign up before it starts. Sign-ups close at the start: <b>${esc(start)}</b>. Up to ${t.maxSeats} players may enter, first come first served.${sp.startAt ? ` If fewer than two players have signed up at the start time, sign-ups stay open 15 more minutes and the tournament starts as soon as a second player joins. If only one player has signed up when the 15 minutes end, ${sp.alone === 'win' ? 'that player finishes 1st and wins the 1st place prize' : 'the tournament is cancelled and no prize is awarded'}. If nobody has signed up, it is cancelled.` : ''}</p>
 
   <h2>4. How winners are decided</h2>
   <p>This is a no-limit Texas Hold'em tournament played with play chips. Everyone starts with ${Number(t.startStack || 0).toLocaleString()} chips and the blinds go up every ${t.levelMinutes} minutes. Players are placed in the order they run out of chips; the last player with chips finishes 1st. If two players go out on the same hand, the one who started that hand with more chips places higher. Places are decided by the results recorded by the tournament software. Every shuffle is provably fair and can be checked by anyone at wpn.us/fair. Players who are not present still receive cards and are folded when their time runs out.</p>

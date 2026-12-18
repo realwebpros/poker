@@ -110,6 +110,7 @@ const TV = {
   },
 
   startsHTML() {
+    if (this.M?.tourney?.graceUntil) return 'Starts when <b>one more player</b> joins';
     const at = this.M?.tourney?.settings?.sponsor?.startAt;
     if (!at) return 'Starting soon';
     const left = at - (Date.now() + this.offset);
@@ -139,6 +140,12 @@ const TV = {
           <div class="tvsub">${T.players.length} signed up · free to play · play chips only</div>
           <div class="tvnames">${T.players.slice(-40).map((p) => `<span>${H.esc(p.name)}</span>`).join('')}</div></div>
         <div class="tvwr"><div class="tvon">Play on ${MARK}</div>${this.qr(url, 360)}<div class="tvscan">Scan to join</div><div class="tvurl">${H.esc(url.replace(/^https?:\/\//, ''))}</div></div></div>`;
+      return;
+    }
+    if (T.status === 'finished' && T.cancelled) {
+      app().innerHTML = `<div class="tv tvdone">${this.sponsorHTML(sp, true)}
+        <div class="tvlab">${H.esc(set.name)}</div><h1 class="tvwinner">Not tonight</h1>
+        <div class="tvsub">Not enough players signed up, so this game was cancelled.</div><div class="tvon done">${MARK} · ${H.esc(location.host)}</div></div>`;
       return;
     }
     if (T.status === 'finished') {

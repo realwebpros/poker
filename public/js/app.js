@@ -1662,6 +1662,8 @@ const TOURNEY = {
       else main += `<form class="row" id="regform"><input class="input" id="rname" maxlength="20" placeholder="Your name" value="${esc(getName())}" autocomplete="nickname" style="flex:1"><button class="btn primary">Sign me up</button></form>`;
       if (me.host && !sp) main += `<div class="row wrap" style="margin-top:12px"><button class="btn small" data-bots="1">${icon('bot')} Add a bot</button><button class="btn small" data-bots="5">Add 5 bots</button></div>`;
       if (me.host) main += `<button class="btn primary" data-do="start" style="width:100%;margin-top:14px" ${total < 2 ? 'disabled' : ''}>${icon('play')} Start the tournament</button><div class="small muted" style="margin-top:6px">Nobody can sign up once it starts.</div>`;
+    } else if (T.status === 'finished' && T.cancelled) {
+      main = `<h2>Cancelled</h2><p class="muted" style="margin-top:0">${esc(T.notice || 'Not enough players signed up.')} Thanks for coming${sp ? `, and keep an eye out for the next one from ${esc(sp.name)}` : ''}.</p>`;
     } else if (T.status === 'finished') {
       const w = T.places.find((p) => p.place === 1);
       main = `<h2 class="row">${icon('trophy')} ${esc(w ? w.name : '')} wins!</h2><p class="muted" style="margin-top:0">${total} players. ${me.place ? `You finished <b>${ordinal(me.place)}</b>.` : ''}</p>`;
@@ -1714,7 +1716,7 @@ const TOURNEY = {
 
     app.innerHTML = `<div class="home tourney">
       <div class="row thead"><button class="iconbtn" id="home" aria-label="Home">${icon('back')}</button>
-        <div style="flex:1;min-width:0"><div class="brand" style="margin:0">${icon('trophy')}${esc(set.name)}</div><div class="small muted">Code <b>${T.id}</b> · ${T.status === 'waiting' ? 'signing up' : T.status === 'finished' ? 'finished' : T.status === 'paused' ? 'paused' : 'playing'}</div></div>
+        <div style="flex:1;min-width:0"><div class="brand" style="margin:0">${icon('trophy')}${esc(set.name)}</div><div class="small muted">Code <b>${T.id}</b> · ${T.status === 'waiting' ? 'signing up' : T.cancelled ? 'cancelled' : T.status === 'finished' ? 'finished' : T.status === 'paused' ? 'paused' : 'playing'}</div></div>
         <a class="iconbtn" href="/tv/${T.id}" target="_blank" aria-label="TV screen" title="Open the TV screen">${icon('tv')}</a>
         <button class="iconbtn" id="share" aria-label="Invite">${icon('share')}</button></div>
       ${sp && sp.test ? '<div class="testbar">TEST RUN: bots allowed, hidden from the public list, prize claims are marked TEST.</div>' : ''}

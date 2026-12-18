@@ -25,7 +25,7 @@ function cleanOrder(b) {
     business: txt(b.business, 60), email: txt(b.email, 120).toLowerCase(), url: txt(b.url, 200), phone: txt(b.phone, 30),
     plan: PLANS[b.plan] ? b.plan : '', game: txt(b.game, 60), startAt: Math.floor(Number(b.startAt) || 0),
     prizes: [b.p1, b.p2, b.p3].map((p) => txt(p, 120)).filter(Boolean), value: Math.max(0, Math.min(100000, Math.round(Number(b.value) || 0))),
-    redeemAt: txt(b.redeemAt, 80), offer: txt(b.offer, 240), adText: txt(b.adText, 140), venue: cleanVenue(b.venue || b.business),
+    redeemAt: txt(b.redeemAt, 80), alone: b.alone === 'win' ? 'win' : 'cancel', offer: txt(b.offer, 240), adText: txt(b.adText, 140), venue: cleanVenue(b.venue || b.business),
     agree: !!b.agree,
   };
   if (!/^https:\/\/[^\s<>"]{3,200}$/.test(o.url)) o.url = '';
@@ -83,7 +83,7 @@ async function finish(env, newCode, id) {
     for (let i = 0; i < plan.nights; i++) {
       const startAt = o.startAt + i * WEEK;
       const sponsor = { name: o.business, url: o.url, prizes: o.prizes, value: o.value, offer: o.offer, adText: o.adText, optIn: true,
-        voucher: true, redeemAt: o.redeemAt, voucherDays: 30, venue: o.venue, startAt, test: !!o.test, selfServe: o.id };
+        voucher: true, redeemAt: o.redeemAt, voucherDays: 30, alone: o.alone, venue: o.venue, startAt, test: !!o.test, selfServe: o.id };
       const settings = { name: o.game || `${o.business} Poker Night`, maxPlayers: 90, levelMinutes: 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'end', public: true };
       codes.push({ code: await makeSponsored(env, { newCode, pid, tokenHash, settings, sponsor, logo: took.logo }), startAt });
     }

@@ -41,4 +41,4 @@ Listed on webpros.net/work (Free public sites card: web, phone app, bar TV; "Fre
 - [ ] Track each winner's yearly prize total ($600 -> 1099).
 - [x] /admin Sponsor orders card (12-18).
 - [x] /admin Start now for sponsored games (12-18).
-- [ ] A sponsored game with fewer than 2 players at its start time stays "signing up" with no start time for 45 days; nobody is told (found 12-18, waiting on Scott's call).
+- [x] Short nights (12-18): fewer than 2 players at the start time -> sign-ups stay open 15 min (a 2nd player starts it at once) -> then per game `sponsor.alone`: 'cancel' (default) or 'win' (lone player gets 1st). Emails the team + a self-serve sponsor. Open question: refund or free re-run for a paid cancelled night (the email says "we will set up another night with you").

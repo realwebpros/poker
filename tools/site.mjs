@@ -395,6 +395,7 @@ const sponsorStart = page({
       <div class="ct-two three"><input name="p1" maxlength="120" placeholder="1st place" required><input name="p2" maxlength="120" placeholder="2nd (optional)"><input name="p3" maxlength="120" placeholder="3rd (optional)"></div></div>
     <div class="ct-two"><label>Winners use their voucher at<input name="redeemAt" maxlength="80" placeholder="e.g. Joe’s Pub, 12 Main St" required></label>
       <label><span>Total prize value ($) <small>(for the rules)</small></span><input name="value" type="number" min="0" max="100000" step="1" required></label></div>
+    <label><span>If only one player shows up <small>(we wait 15 minutes past the start for a second)</small></span><select name="alone"><option value="cancel">Cancel that night, no prize</option><option value="win">That player wins 1st prize</option></select></label>
     <label><span>Your offer <small>(shown to every player when they go out, optional)</small></span><input name="offer" maxlength="240" placeholder="e.g. Half-price wings until 9pm with this screen"></label>
     <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
     <label class="sp-agree"><input type="checkbox" name="agree"> <span>I’ll honor the vouchers for 30 days, and I agree to the <a href="/terms#sponsors" target="_blank">sponsor terms</a>.</span></label>

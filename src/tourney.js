@@ -7,6 +7,7 @@ import { sha256Hex, randomHex } from '../public/js/shuffle.js';
 import { whois, seatName } from './members.js';
 
 const DELETE_AFTER_MS = 45 * 24 * 3600 * 1000;
+const GRACE_MS = 15 * 60 * 1000; // a sponsored game short of players at its start time waits this long
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
@@ -53,6 +54,8 @@ export function cleanSponsor(x = {}) {
     cash: !!x.cash && !x.charity && !x.voucher,
     voucherDays: Math.max(1, Math.min(365, Math.round(Number(x.voucherDays) || 30))),
     redeemAt: cleanText(x.redeemAt, 80),
+    // Fewer than 2 players at the start time (12-18): wait 15 min, then 'cancel' the night or the lone player 'win's 1st.
+    alone: x.alone === 'win' ? 'win' : 'cancel',
     hasLogo: false,
   };
 }
@@ -137,7 +140,7 @@ export class Tourney extends DurableObject {
       const sp = M.settings.sponsor || {};
       const people = Object.entries(M.players).filter(([, p]) => !p.bot);
       const outs = Object.values(M.players).map((p) => p.outAt || 0);
-      const endedAt = M.status === 'finished' ? Math.max(...outs) : null;
+      const endedAt = M.status === 'finished' ? Math.max(M.endedAt || 0, ...outs) || Date.now() : null;
       const mins = (p) => (M.startedAt ? Math.max(0, Math.round(((p.outAt || endedAt || Date.now()) - M.startedAt) / 60000)) : 0);
       const players = await Promise.all(people.map(async ([pid, p]) => ({
         k: (await sha256Hex('night|' + (p.email ? p.email.toLowerCase() : pid))).slice(0, 16), minutes: mins(p) })));
@@ -240,6 +243,11 @@ export class Tourney extends DurableObject {
         if (!sp && want >= 2 && Object.keys(M.players).length >= want) {
           const r = await this.start();
           if (r) return err(r);
+        }
+        if (sp && M.graceUntil && Object.keys(M.players).length >= 2) { // the second player arrived during the wait: go now
+          const r = await this.start();
+          if (r) return err(r);
+          M.notice = null;
         }
         break;
       }
@@ -386,6 +394,7 @@ export class Tourney extends DurableObject {
     const now = Date.now();
     M.clock = { elapsedMs: 0, runningSince: now };
     M.startedAt = now;
+    M.graceUntil = null;
     M.status = 'running';
     const made = [];
     for (let g = 0; g < k; g++) {
@@ -587,16 +596,59 @@ export class Tourney extends DurableObject {
     for (const x of box) if (Date.now() - x.at < 3600000) await this.callTable(x.code, x.path, x.body);
     const at = M.settings.sponsor?.startAt;
     if (M.status === 'waiting' && at && Date.now() >= at - 500) {
-      const r = Object.keys(M.players).length >= 2 ? await this.start() : 'Not enough players signed up';
-      if (r) { M.notice = `Could not start on time: ${r}`; M.settings.sponsor.startAt = null; }
+      if (Object.keys(M.players).length >= 2) {
+        const r = await this.start();
+        if (r) { M.notice = `Could not start on time: ${r}`; M.settings.sponsor.startAt = null; }
+      } else if (!M.graceUntil) { // short of players: keep sign-ups open a little longer
+        M.graceUntil = at + (this.env.DEV && M.settings.sponsor.test ? 4000 : GRACE_MS); // local tests wait 4 s
+        M.notice = 'Starts as soon as one more player joins (sign-ups stay open 15 more minutes).';
+      } else if (Date.now() >= M.graceUntil - 500) await this.shortNight();
     }
     await this.settle();
+  }
+
+  // Still fewer than 2 players 15 minutes after the start time: the lone player wins (if the game says so) or the night is cancelled.
+  async shortNight() {
+    const M = this.M, sp = M.settings.sponsor;
+    const people = Object.entries(M.players);
+    const now = Date.now();
+    M.graceUntil = null;
+    M.status = 'finished';
+    M.endedAt = now;
+    if (people.length === 1 && sp.alone === 'win') {
+      const [, w] = people[0];
+      w.place = 1; w.outAt = now;
+      M.startedAt = M.startedAt || now;
+      M.places.push({ place: 1, name: w.name });
+      M.notice = `${w.name} wins: nobody else signed up.`;
+    } else {
+      M.cancelled = true;
+      M.notice = people.length ? 'Cancelled: not enough players signed up.' : 'Cancelled: nobody signed up.';
+    }
+    this.ctx.waitUntil(this.shortMail(people.length).catch((e) => console.log('short-night mail failed', e.message)));
+    await this.pushAll({ status: 'finished', notice: M.notice, left: M.cancelled ? 0 : 1 });
+  }
+
+  async shortMail(n) {
+    const { sendMail, mailReady } = await import('./mail.js');
+    if (!mailReady(this.env)) return;
+    const M = this.M, sp = M.settings.sponsor;
+    const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby'));
+    const team = (await (await lobby.fetch('https://lobby/contact-to-get')).json()).to || this.env.CLAIMS_TO;
+    let sponsorEmail = null;
+    if (sp.selfServe) sponsorEmail = (await (await lobby.fetch('https://lobby/so-get?id=' + sp.selfServe)).json()).order?.email || null;
+    const what = M.cancelled ? `was cancelled: ${n === 1 ? 'only one person' : 'nobody'} signed up.` : `ended early: only ${M.places[0].name} signed up, so they win 1st prize (${sp.prizes[0] || 'the prize'}).`;
+    const text = `${M.settings.name} (${M.id}) ${what}\n\nWe waited 15 minutes past the start time for more players.\n\nGame page: https://abesden.com/m/${M.id}`;
+    const tag = sp.test ? '[TEST] ' : '';
+    if (team) await sendMail(this.env, { to: team, subject: `${tag}${M.cancelled ? 'Cancelled' : 'One player'}: ${M.settings.name}`, text: text + `\nSponsor: ${sp.name}${sponsorEmail ? ` <${sponsorEmail}>` : ''}\nPress Start now or set up a new night from /admin if needed.` });
+    if (sponsorEmail) await sendMail(this.env, { to: sponsorEmail, replyTo: 'hello@webpros.net', subject: `${tag}About tonight's Abe’s Den game`,
+      text: `Hi ${sp.name},\n\n${text}\n\n${M.cancelled ? 'Reply to this email and we will set up another night with you.' : 'Your voucher goes to the winner as usual.'}\n\nAbe’s Den · https://abesden.com` });
   }
 
   async schedule() {
     const M = this.M;
     let t = M.outbox.length ? Date.now() + 5000 : M.lastActivity + DELETE_AFTER_MS + 1000;
-    const at = M.settings.sponsor?.startAt;
+    const at = M.graceUntil || M.settings.sponsor?.startAt;
     if (M.status === 'waiting' && at) t = Math.min(t, at);
     await this.ctx.storage.setAlarm(t);
   }
@@ -620,7 +672,7 @@ export class Tourney extends DurableObject {
         claim: M.settings.sponsor && mine?.place && M.settings.sponsor.prizes[mine.place - 1] ? (M.claims[pid] ? 'sent' : 'open') : null,
         voucher: M.claims?.[pid]?.voucher || null },
       tourney: {
-        id: M.id, status: M.status, notice: M.notice,
+        id: M.id, status: M.status, notice: M.notice, cancelled: !!M.cancelled, graceUntil: M.graceUntil || null,
         settings: { ...M.settings, schedule: undefined },
         schedule: M.settings.schedule.slice(0, 12),
         players: list.map(({ at, ...x }) => x),
@@ -650,7 +702,7 @@ export class Tourney extends DurableObject {
       id: M.id, kind: 'tourney', name: M.settings.name, mode: 'mtt', status: M.status,
       humans: players.filter((p) => !p.bot).length, bots: players.filter((p) => p.bot).length,
       left: players.filter((p) => !p.place).length, tables: this.liveTables().length, created: M.created,
-      winner: M.places.find((p) => p.place === 1)?.name || null,
+      winner: M.places.find((p) => p.place === 1)?.name || null, cancelled: !!M.cancelled,
       sponsor: M.settings.sponsor ? M.settings.sponsor.name : null, venue: M.settings.sponsor?.venue || null, claims: M.claims ? Object.keys(M.claims).length : 0,
     };
     const key = JSON.stringify(info);

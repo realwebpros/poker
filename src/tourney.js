@@ -104,6 +104,19 @@ export class Tourney extends DurableObject {
       this.M = null;
       return json({ ok: true, tables: codes });
     }
+    if (path === '/admin-start' && request.method === 'POST') { // /admin "Start now": start before the set time (or resume a pause)
+      const M = this.M;
+      if (M.status === 'waiting') {
+        const r = await this.start();
+        if (r) return json({ error: r }, 409);
+        M.notice = null;
+      } else if (M.status === 'paused') {
+        M.status = 'running'; M.clock.runningSince = Date.now(); M.notice = null;
+        await this.pushAll({ status: 'running', clock: M.clock });
+      } else return json({ error: M.status === 'running' ? 'It is already playing.' : 'It is already over.' }, 409);
+      await this.settle();
+      return json({ ok: true, status: M.status });
+    }
     if (path === '/info') return json(this.publicInfo());
     if (path === '/logo') {
       const l = await this.ctx.storage.get('logo');

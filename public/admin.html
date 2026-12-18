@@ -19,7 +19,7 @@
   .adm .grow b { overflow-wrap: anywhere; }
   .adm .grow .meta { font-size: 13px; color: var(--ink-2); }
   .adm .live { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; margin-right: 6px; box-shadow: 0 0 0 3px var(--accent-soft); }
-  .adm .acts { display: flex; gap: 6px; }
+  .adm .acts { display: flex; flex-wrap: wrap; gap: 6px; } .adm .acts .btn { white-space: nowrap; }
   .adm .kill { color: #b42318; }
   .adm form.spf { display: grid; gap: 4px 12px; grid-template-columns: 1fr 1fr; }
   .adm form.spf .full { grid-column: 1 / -1; }
@@ -98,7 +98,7 @@ async function load() {
       <div id="spformwrap"></div>
       ${games.filter((g) => g.sponsor).map((g) => `<div class="grow"><div><b>${esc(g.name)}</b> <span class="small muted">${g.id} · ${esc(g.sponsor)}${g.venue ? ` · <a href="/tv/${esc(g.venue)}" target="_blank">/tv/${esc(g.venue)}</a>` : ''}</span>
         <div class="meta">${g.humans} entered · ${g.status === 'finished' ? `won by ${esc(g.winner || '?')} · ${g.claims} claim${g.claims === 1 ? '' : 's'} in` : g.status === 'waiting' ? 'signing up' : `${g.left} left`}</div></div>
-        <div class="acts"><a class="btn small" href="/m/${g.id}" target="_blank">Open</a><button class="btn small ghost" data-detail="${g.id}">Entries${g.claims ? ' + claims' : ''}</button>${g.venue ? `<a class="btn small ghost" href="/report/${esc(g.venue)}" target="_blank">Bar report</a><button class="btn small ghost" data-vkey="${esc(g.venue)}" title="Makes a private link for the bar. Any older link for this bar stops working.">Bar report link</button>` : ''}<button class="btn small ghost kill" data-kill="${g.id}" data-kind="tourney" data-name="${esc(g.name)}">Close</button></div>
+        <div class="acts">${g.status === 'waiting' || g.status === 'paused' ? `<button class="btn small primary" data-startnow="${g.id}" data-n="${g.humans}" data-st="${g.status}" data-name="${esc(g.name)}">${g.status === 'paused' ? 'Resume' : 'Start now'}</button>` : ''}<a class="btn small" href="/m/${g.id}" target="_blank">Open</a><button class="btn small ghost" data-detail="${g.id}">Entries${g.claims ? ' + claims' : ''}</button>${g.venue ? `<a class="btn small ghost" href="/report/${esc(g.venue)}" target="_blank">Bar report</a><button class="btn small ghost" data-vkey="${esc(g.venue)}" title="Makes a private link for the bar. Any older link for this bar stops working.">Bar report link</button>` : ''}<button class="btn small ghost kill" data-kill="${g.id}" data-kind="tourney" data-name="${esc(g.name)}">Close</button></div>
         <div class="detail" id="d-${g.id}" hidden></div></div>`).join('') || '<div class="empty" style="margin-top:8px">None yet.</div>'}
     </div>
     <div class="card-panel"><h2>Playing now</h2>${live.filter((g) => !g.tourney).map(row).join('') || '<div class="empty">Nobody is playing right now.</div>'}</div>
@@ -120,6 +120,16 @@ $('#out').addEventListener('click', async (e) => {
   prompt('Send this link to the bar (copied). It shows their poker-night report, no sign-in needed:', link);
 });
 $('#out').addEventListener('click', async (e) => {
+  const sn = e.target.closest('[data-startnow]');
+  if (sn) {
+    const n = Number(sn.dataset.n) || 0, paused = sn.dataset.st === 'paused';
+    if (!confirm(paused ? `Resume "${sn.dataset.name}" now?` : `Start "${sn.dataset.name}" now, before its set time?\n\n${n} people are signed up. Sign-ups close the moment it starts: anyone planning to join at the set time will miss it.`)) return;
+    sn.disabled = true;
+    const r = await fetch('/api/admin/start', { method: 'POST', headers: AH({ 'content-type': 'application/json' }), body: JSON.stringify({ id: sn.dataset.startnow }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { sn.disabled = false; return alert(j.error || 'Could not start it'); }
+    return load();
+  }
   const b = e.target.closest('[data-kill]');
   if (!b) return;
   const what = b.dataset.kind === 'tourney' ? 'tournament and all its tables' : 'table';

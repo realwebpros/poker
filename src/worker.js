@@ -231,6 +231,12 @@ export default {
     if (av) return env.TOURNEY.get(env.TOURNEY.idFromName(av[1].toUpperCase())).fetch('https://tourney/admin-view');
     if (path === '/api/admin/members') return env.MEMBERS.get(env.MEMBERS.idFromName('members')).fetch('https://members/list');
 
+    if (path === '/api/admin/start' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      const id = String(b.id || '').toUpperCase();
+      if (!/^[A-Z0-9]{4,8}$/.test(id)) return json({ error: 'bad id' }, 400);
+      return env.TOURNEY.get(env.TOURNEY.idFromName(id)).fetch('https://tourney/admin-start', { method: 'POST' });
+    }
     if (path === '/api/admin/close' && request.method === 'POST') {
       const b = await request.json().catch(() => ({}));
       const id = String(b.id || '').toUpperCase();

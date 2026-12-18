@@ -56,6 +56,7 @@ export function cleanSponsor(x = {}) {
     redeemAt: cleanText(x.redeemAt, 80),
     // Fewer than 2 players at the start time (12-18): wait 15 min, then 'cancel' the night or the lone player 'win's 1st.
     alone: x.alone === 'win' ? 'win' : 'cancel',
+    selfServe: /^so[a-f0-9]{20}$/.test(String(x.selfServe || '')) ? String(x.selfServe) : '', // the paid order this night came from
     hasLogo: false,
   };
 }
@@ -624,6 +625,11 @@ export class Tourney extends DurableObject {
     } else {
       M.cancelled = true;
       M.notice = people.length ? 'Cancelled: not enough players signed up.' : 'Cancelled: nobody signed up.';
+      if (sp.selfServe) { // a paid night: the sponsor gets a free re-run on a date they pick
+        const lobby = this.env.LOBBY.get(this.env.LOBBY.idFromName('lobby'));
+        const r = await (await lobby.fetch('https://lobby/so-rr-credit', { method: 'POST', body: JSON.stringify({ id: sp.selfServe, code: M.id }) })).json().catch((e) => { console.log('rerun credit failed', e.message); return {}; });
+        if (r.key) M.rerunLink = `https://abesden.com/sponsors/rerun/?o=${sp.selfServe}&k=${r.key}`;
+      }
     }
     this.ctx.waitUntil(this.shortMail(people.length).catch((e) => console.log('short-night mail failed', e.message)));
     await this.pushAll({ status: 'finished', notice: M.notice, left: M.cancelled ? 0 : 1 });
@@ -640,9 +646,9 @@ export class Tourney extends DurableObject {
     const what = M.cancelled ? `was cancelled: ${n === 1 ? 'only one person' : 'nobody'} signed up.` : `ended early: only ${M.places[0].name} signed up, so they win 1st prize (${sp.prizes[0] || 'the prize'}).`;
     const text = `${M.settings.name} (${M.id}) ${what}\n\nWe waited 15 minutes past the start time for more players.\n\nGame page: https://abesden.com/m/${M.id}`;
     const tag = sp.test ? '[TEST] ' : '';
-    if (team) await sendMail(this.env, { to: team, subject: `${tag}${M.cancelled ? 'Cancelled' : 'One player'}: ${M.settings.name}`, text: text + `\nSponsor: ${sp.name}${sponsorEmail ? ` <${sponsorEmail}>` : ''}\nPress Start now or set up a new night from /admin if needed.` });
+    if (team) await sendMail(this.env, { to: team, subject: `${tag}${M.cancelled ? 'Cancelled' : 'One player'}: ${M.settings.name}`, text: text + `\nSponsor: ${sp.name}${sponsorEmail ? ` <${sponsorEmail}>` : ''}${M.rerunLink ? `\nThey got a free re-run link: ${M.rerunLink}` : '\nPress Start now or set up a new night from /admin if needed.'}` });
     if (sponsorEmail) await sendMail(this.env, { to: sponsorEmail, replyTo: 'hello@webpros.net', subject: `${tag}About tonight's Abe’s Den game`,
-      text: `Hi ${sp.name},\n\n${text}\n\n${M.cancelled ? 'Reply to this email and we will set up another night with you.' : 'Your voucher goes to the winner as usual.'}\n\nAbe’s Den · https://abesden.com` });
+      text: `Hi ${sp.name},\n\n${text}\n\n${M.cancelled ? (M.rerunLink ? `Your next night is on us. Pick a new date and time here and it is set up at once:\n${M.rerunLink}` : 'Reply to this email and we will set up another night with you.') : 'Your voucher goes to the winner as usual.'}\n\nAbe’s Den · https://abesden.com` });
   }
 
   async schedule() {

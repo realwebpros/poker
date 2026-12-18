@@ -471,6 +471,45 @@ if (q.get('o') && q.get('s')) go(0); else box.innerHTML = '<h2>Nothing to show.<
 </script>`,
 });
 
+// Free re-run: a paid night cancelled for want of players; the sponsor picks a new date (link in their email).
+const sponsorRerun = page({
+  path: '/sponsors/rerun/', title: 'Your free re-run · Abe’s Den', desc: 'Pick a new date for your free game night.',
+  head: '<meta name="robots" content="noindex">',
+  body: `
+<section class="spdone"><div class="ct-done" id="rr"><h2>One moment…</h2></div></section>`,
+  script: `<script>
+const q = new URLSearchParams(location.search), box = document.getElementById('rr');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const when = (t) => new Date(t).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const post = async (b) => { const r = await fetch('/api/sponsor/rerun', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ o: q.get('o'), k: q.get('k'), ...b }) }); return { ok: r.ok, j: await r.json().catch(() => ({})) }; };
+function booked(j) {
+  const o = location.origin.replace('https://', '');
+  box.innerHTML = '<h2>You’re booked.</h2><p>We emailed you this too.</p><div class="sp-links">' +
+    j.codes.map((c) => '<a href="/m/' + c.code + '" target="_blank"><small>Your free night</small><b>' + when(c.startAt) + '</b><span>' + o + '/m/' + c.code + '</span></a>').join('') +
+    '<a href="/tv/' + esc(j.venue) + '" target="_blank"><small>Your TV address (unchanged)</small><b>' + o + '/tv/' + esc(j.venue) + '</b><span>Shows this night when it comes up</span></a></div>' +
+    '<p class="fine">Share the game link with your customers so more people sign up this time.</p>';
+}
+(async () => {
+  const { j } = await post({});
+  if (j.error) { box.innerHTML = '<h2>Hmm.</h2><p>' + esc(j.error) + '</p><p><a href="/contact/?about=sponsor">Write to us</a> and a person will sort it out.</p>'; return; }
+  if (j.left < 1) { box.innerHTML = '<h2>Already booked.</h2><p>' + (j.reruns || []).map((n) => 'Your free night: <a href="/m/' + n.code + '">' + when(n.startAt) + '</a>').join('<br>') + '</p>'; return; }
+  box.innerHTML = (j.test ? '<div class="sp-test">TEST RUN: hidden from the public list.</div>' : '') +
+    '<h2>Your next night is on us.</h2><p>Not enough players signed up last time, so ' + esc(j.business) + ' gets a free game night. Same prizes, same TV address. Pick when:</p>' +
+    '<form class="ct-form" id="rf"><label><span>New date and time</span><input type="datetime-local" name="start" required></label>' +
+    '<p class="ct-err" id="re" hidden></p><button class="btn big primary" id="rb">Book my free night</button></form>';
+  const f = document.getElementById('rf');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = document.getElementById('rb'), er = document.getElementById('re');
+    b.disabled = true; b.textContent = 'Setting it up…'; er.hidden = true;
+    const r = await post({ startAt: new Date(f.start.value).getTime() });
+    if (r.ok) return booked(r.j);
+    er.textContent = r.j.error || 'Could not book it. Please try again.'; er.hidden = false; b.disabled = false; b.textContent = 'Book my free night';
+  };
+})();
+</script>`,
+});
+
 // ---------- contact: every message becomes a ticket (kept in /admin) and is emailed on ----------
 const contact = page({
   path: '/contact/', title: 'Contact · Abe’s Den',
@@ -545,8 +584,8 @@ for (const [file, html] of docs) writeFileSync(PUB + file + '.html', html);
 // Old address: /welcome/ was the home page until 12-09.
 mkdirSync(PUB + 'welcome', { recursive: true });
 writeFileSync(PUB + 'welcome/index.html', '<!DOCTYPE html><meta charset="utf-8"><link rel="canonical" href="https://abesden.com/"><meta http-equiv="refresh" content="0; url=/"><script>location.replace(\'/\' + location.hash)</script><a href="/">Abe’s Den</a>');
-mkdirSync(PUB + 'sponsors/start', { recursive: true }); mkdirSync(PUB + 'sponsors/thanks', { recursive: true });
-writeFileSync(PUB + 'sponsors/start/index.html', sponsorStart); writeFileSync(PUB + 'sponsors/thanks/index.html', sponsorThanks);
+mkdirSync(PUB + 'sponsors/start', { recursive: true }); mkdirSync(PUB + 'sponsors/thanks', { recursive: true }); mkdirSync(PUB + 'sponsors/rerun', { recursive: true });
+writeFileSync(PUB + 'sponsors/start/index.html', sponsorStart); writeFileSync(PUB + 'sponsors/thanks/index.html', sponsorThanks); writeFileSync(PUB + 'sponsors/rerun/index.html', sponsorRerun);
 for (const [dir, html] of [['contact', contact], ['friends', friends], ['teams', teams], ['bars', bars], ['sponsors', sponsors]]) {
   mkdirSync(PUB + dir, { recursive: true });
   writeFileSync(PUB + dir + '/index.html', html);

@@ -69,6 +69,15 @@ async function stripe(env, path, form) {
   return j;
 }
 
+// One night's settings from an order (first nights and free re-runs alike).
+function night(o, startAt) {
+  return {
+    sponsor: { name: o.business, url: o.url, prizes: o.prizes, value: o.value, offer: o.offer, adText: o.adText, optIn: true,
+      voucher: true, redeemAt: o.redeemAt, voucherDays: 30, alone: o.alone, venue: o.venue, startAt, test: !!o.test, selfServe: o.id },
+    settings: { name: o.game || `${o.business} Poker Night`, maxPlayers: 90, levelMinutes: 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'end', public: true },
+  };
+}
+
 // Paid: make the nights (once), a report key, mail the sponsor and the team. Safe to call any number of times.
 async function finish(env, newCode, id) {
   const took = await lpost(env, '/so-take', { id });
@@ -82,10 +91,7 @@ async function finish(env, newCode, id) {
     const codes = [];
     for (let i = 0; i < plan.nights; i++) {
       const startAt = o.startAt + i * WEEK;
-      const sponsor = { name: o.business, url: o.url, prizes: o.prizes, value: o.value, offer: o.offer, adText: o.adText, optIn: true,
-        voucher: true, redeemAt: o.redeemAt, voucherDays: 30, alone: o.alone, venue: o.venue, startAt, test: !!o.test, selfServe: o.id };
-      const settings = { name: o.game || `${o.business} Poker Night`, maxPlayers: 90, levelMinutes: 8, tableSize: 9, bb: 20, sb: 10, startStack: 3000, turnSeconds: 30, proofs: 'end', public: true };
-      codes.push({ code: await makeSponsored(env, { newCode, pid, tokenHash, settings, sponsor, logo: took.logo }), startAt });
+      codes.push({ code: await makeSponsored(env, { newCode, pid, tokenHash, ...night(o, startAt), logo: took.logo }), startAt });
     }
     const { key } = await lpost(env, '/venue-key', { slug: o.venue });
     const done = { codes, venue: o.venue, key, test: !!o.test };
@@ -111,7 +117,7 @@ export async function checkOrder(env, newCode, id) {
   try { await finish(env, newCode, id); return { status: 'done', made: true }; } catch (e) { return { error: 'Paid, but the games could not be made: ' + e.message }; }
 }
 
-async function mailOut(env, o, d) {
+async function mailOut(env, o, d, rerun = false) {
   if (!mailReady(env)) return;
   const base = 'https://abesden.com';
   const when = (t) => new Date(t).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: o.tz || 'America/Denver', timeZoneName: 'short' });
@@ -120,12 +126,12 @@ async function mailOut(env, o, d) {
     '', `Your TV address (put it on the bar TV, it always shows your current or next game): ${base}/tv/${d.venue}`,
     `Your private report link (players, time played, vouchers used): ${base}/report/${d.venue}#k=${d.key}`,
   ];
-  await sendMail(env, { to: o.email, subject: `${d.test ? '[TEST] ' : ''}Your Abe’s Den game night is set up`,
+  await sendMail(env, { to: o.email, subject: `${d.test ? '[TEST] ' : ''}${rerun ? 'Your free re-run night is set up' : 'Your Abe’s Den game night is set up'}`,
     text: `Thanks for sponsoring a game on Abe’s Den!\n\n${lines.join('\n')}\n\nPrizes: ${o.prizes.map((p, i) => `${['1st', '2nd', '3rd'][i]}: ${p}`).join(', ')}\nWinners get a voucher to use at ${o.redeemAt}. They show it on their phone; your staff hold the button to mark it used.\n\nKeep this email: the report link is private to you. Questions? Just reply.\n\nAbe’s Den · ${base}`,
     replyTo: 'hello@webpros.net' });
   const team = (await (await lobbyOf(env).fetch('https://lobby/contact-to-get')).json()).to || env.CLAIMS_TO;
-  if (team) await sendMail(env, { to: team, replyTo: o.email, subject: `${d.test ? '[TEST] ' : ''}New sponsor: ${o.business} (${PLANS[o.plan].label})`,
-    text: `${o.business} <${o.email}> ${o.phone || ''}\nPaid: $${(PLANS[o.plan].cents / 100).toFixed(2)}${d.test ? ' (TEST card)' : ''}\nVouchers used at: ${o.redeemAt}\n\n${lines.join('\n')}\n\nClose a game from /admin if anything looks wrong.` });
+  if (team) await sendMail(env, { to: team, replyTo: o.email, subject: `${d.test ? '[TEST] ' : ''}${rerun ? 'Free re-run booked' : 'New sponsor'}: ${o.business} (${rerun ? 'one night, no charge' : PLANS[o.plan].label})`,
+    text: `${o.business} <${o.email}> ${o.phone || ''}\n${rerun ? 'Free re-run of a cancelled night (no charge)' : `Paid: $${(PLANS[o.plan].cents / 100).toFixed(2)}${d.test ? ' (TEST card)' : ''}`}\nVouchers used at: ${o.redeemAt}\n\n${lines.join('\n')}\n\nClose a game from /admin if anything looks wrong.` });
 }
 
 export async function sponsorRoute(request, env, url, { newCode }) {
@@ -179,6 +185,29 @@ export async function sponsorRoute(request, env, url, { newCode }) {
       const d = await finish(env, newCode, id);
       return json({ ok: true, ...d });
     } catch (e) { console.log('sponsor finish failed', e.message); return json({ error: 'Paid, but the game could not be made just now. We have been told and will fix it.' }, 503); }
+  }
+
+  if (path === '/api/sponsor/rerun' && request.method === 'POST') { // a sponsor books the free night a cancelled one earned
+    const b = await request.json().catch(() => ({}));
+    const id = String(b.o || ''), key = String(b.k || '');
+    if (!/^so[a-f0-9]{20}$/.test(id) || !/^[a-f0-9]{16}$/.test(key)) return json({ error: 'This link is not complete. Please use the one in your email.' }, 400);
+    if (!b.startAt) return json(await lpost(env, '/so-rr-info', { id, key })); // just looking
+    const startAt = Math.floor(Number(b.startAt) || 0);
+    if (!(startAt > Date.now() + 2 * 3600000 && startAt < Date.now() + 120 * 86400000)) return json({ error: 'Pick a time at least 2 hours from now and within 4 months.' }, 400);
+    const took = await lpost(env, '/so-rr-take', { id, key });
+    if (!took.order) return json({ error: took.error || 'Could not book it' }, 409);
+    const o = took.order;
+    try {
+      const code = await makeSponsored(env, { newCode, pid: 'sp' + hex(8), tokenHash: hex(32), ...night(o, startAt), logo: took.logo });
+      await lpost(env, '/so-rr-done', { id, key, night: { code, startAt } });
+      const d = { codes: [{ code, startAt }], venue: o.venue, key: o.done?.key, test: !!o.test };
+      await mailOut(env, o, d, true).catch((e) => console.log('rerun mail failed', e.message));
+      return json({ ok: true, ...d });
+    } catch (e) {
+      await lpost(env, '/so-rr-undo', { id, key });
+      console.log('rerun failed', e.message);
+      return json({ error: 'Could not set it up just now. Please try again.' }, 503);
+    }
   }
 
   if (path === '/api/stripe/webhook' && request.method === 'POST') {

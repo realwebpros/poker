@@ -1,0 +1,37 @@
+// Free re-run: a paid (self-serve) night cancelled for want of players earns one free night the sponsor books by link.
+//   LOCAL server (DEV=1, STRIPE_SECRET_KEY=sk_test_dev): node test/rerun.mjs
+import { randomHex } from '../public/js/shuffle.js';
+import { makeMember } from './lib-member.mjs';
+const BASE = 'http://127.0.0.1:8799', WS = BASE.replace('http', 'ws'), KEY = 'local-admin-key-for-dev-only-123';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fails = []; const check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', what); if (!ok) fails.push(what); };
+const post = async (p, b, h = {}) => { const r = await fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) }); return { status: r.status, j: await r.json().catch(() => ({})) }; };
+const A = { 'x-admin-key': KEY };
+const ord = await post('/api/sponsor/checkout', { business: 'Rerun Pub ' + randomHex(2), email: 'success@simulator.amazonses.com', plan: 'one', p1: '$10 tab', value: 10, redeemAt: 'Rerun Pub', agree: true, startAt: Date.now() + 86400000, tz: 'America/Denver' });
+const id = ord.j.dev; check(/^so/.test(id || ''), 'order ' + id);
+const admin = { pid: randomHex(8), token: randomHex(24) };
+const mk = await post('/api/admin/sponsored', { ...admin, settings: { name: 'Rerun ' + randomHex(3) }, sponsor: { name: 'Rerun Pub', prizes: ['$10 tab'], value: 10, test: true, voucher: true, redeemAt: 'Rerun Pub', alone: 'cancel', selfServe: id, startAt: Date.now() + 4000 } }, A);
+const TC = mk.j.code;
+const p = { pid: randomHex(8), token: randomHex(24), name: 'R' + randomHex(3), email: `success+rr${randomHex(4)}@simulator.amazonses.com` };
+await makeMember(BASE, { ...p, profile: {} });
+const ws = await new Promise((res) => { const w = new WebSocket(`${WS}/api/m/${TC}/ws?pid=${p.pid}&token=${p.token}`); w.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'state') p.last = m; }; w.onopen = () => res(w); });
+ws.send(JSON.stringify({ t: 'register', name: p.name, rules: true }));
+await sleep(10500);
+check(p.last.tourney.cancelled, `night ${TC} cancelled with one player`);
+const o = (await (await fetch(BASE + '/api/admin/sponsor-orders', { headers: A })).json()).orders.find((x) => x.id === id);
+check(o.credits?.includes(TC) && /^[a-f0-9]{16}$/.test(o.rerunKey || ''), 'the order earned a free re-run');
+const k = o.rerunKey;
+check((await post('/api/sponsor/rerun', { o: id, k: 'ffffffffffffffff' })).j.error, 'wrong link key: refused');
+const info = await post('/api/sponsor/rerun', { o: id, k });
+check(info.j.left === 1 && info.j.business.startsWith('Rerun Pub'), 'link shows one free night to book');
+check((await post('/api/sponsor/rerun', { o: id, k, startAt: Date.now() + 60000 })).status === 400, 'too soon: refused');
+const when = Date.now() + 3 * 86400000;
+const b1 = await post('/api/sponsor/rerun', { o: id, k, startAt: when });
+check(b1.status === 200 && b1.j.codes?.[0]?.code, 'booked: ' + JSON.stringify(b1.j.codes));
+const g = await (await fetch(`${BASE}/api/admin/tourney/${b1.j.codes[0].code}`, { headers: A })).json();
+check(g.status === 'waiting' && g.sponsor.startAt === when && g.sponsor.selfServe === id && g.sponsor.redeemAt === 'Rerun Pub', 'the free night is set up like the first');
+check((await post('/api/sponsor/rerun', { o: id, k, startAt: when })).status === 409, 'a second booking: refused');
+check((await post('/api/sponsor/rerun', { o: id, k })).j.left === 0, 'link now shows it booked');
+for (const c of [TC, b1.j.codes[0].code]) await post('/api/admin/close', { id: c, kind: 'tourney' }, A);
+ws.close();
+console.log(fails.length ? `\n${fails.length} FAILED` : '\nall good'); process.exit(fails.length ? 1 : 0);

@@ -440,6 +440,32 @@ export class Lobby extends DurableObject {
       await this.ctx.storage.put('so:' + id, o);
       return json({ ok: true });
     }
+    if (url.pathname.startsWith('/so-rr-')) { // free re-runs: a paid night cancelled for want of players earns one
+      const b = await request.json();
+      const o = await this.ctx.storage.get('so:' + b.id);
+      if (!o) return json({ error: 'No such order' });
+      o.credits ||= []; o.reruns ||= [];
+      const op = url.pathname.slice(7);
+      if (op === 'credit') { // from the Tourney when it cancels a night; once per cancelled game
+        if (!o.credits.includes(b.code)) o.credits.push(b.code);
+        o.rerunKey ||= randomHexLocal(8); // 16 hex characters
+        await this.ctx.storage.put('so:' + b.id, o);
+        return json({ key: o.rerunKey, email: o.email });
+      }
+      if (!o.rerunKey || b.key !== o.rerunKey) return json({ error: 'This link is not right. Please use the one in your email.' });
+      const left = o.credits.length - o.reruns.length;
+      if (op === 'info') return json({ business: o.business, left, venue: o.venue, reruns: o.reruns, test: !!o.test });
+      if (op === 'take') {
+        if (left < 1) return json({ error: 'Your free re-run is already booked.', reruns: o.reruns });
+        if (o.rrLock && Date.now() - o.rrLock < 60000) return json({ error: 'Already being set up, try again in a moment' });
+        o.rrLock = Date.now(); await this.ctx.storage.put('so:' + b.id, o);
+        return json({ order: o, logo: (await this.ctx.storage.get('sol:' + b.id)) || null });
+      }
+      if (op === 'done') o.reruns.push(b.night);
+      o.rrLock = null; // done or undo
+      await this.ctx.storage.put('so:' + b.id, o);
+      return json({ ok: true });
+    }
     if (url.pathname === '/so-get') return json({ order: (await this.ctx.storage.get('so:' + url.searchParams.get('id'))) || null });
     if (url.pathname === '/so-list') {
       const rows = [...(await this.ctx.storage.list({ prefix: 'so:' })).values()].sort((a, b) => b.at - a.at).slice(0, 100);

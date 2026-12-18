@@ -320,6 +320,7 @@ function drawOrders() {
         <div>Prizes: ${(o.prizes || []).map((p, i) => `${['1st', '2nd', '3rd'][i]} ${esc(p)}`).join(', ')}${o.value ? ` (worth $${esc(o.value)})` : ''} · vouchers used at ${esc(o.redeemAt || '')}</div>
         ${d.codes ? `<div class="nights">Nights: ${d.codes.map((c) => `<a href="/m/${c.code}" target="_blank">${day(c.startAt)} (${c.code})</a>`).join('')}</div>` : `<div>First night was to be ${day(o.startAt)}</div>`}
         <div>TV: <a href="/tv/${esc(o.venue)}" target="_blank">abesden.com/tv/${esc(o.venue)}</a>${d.key ? ` · <a href="/report/${esc(o.venue)}#k=${esc(d.key)}" target="_blank">their report</a>` : ''}</div>
+        ${o.credits?.length ? `<div>Cancelled for want of players: ${o.credits.length} · free re-runs booked: ${(o.reruns || []).map((n) => `<a href="/m/${n.code}" target="_blank">${day(n.startAt)}</a>`).join(', ') || 'none yet'} · <a href="/sponsors/rerun/?o=${o.id}&k=${o.rerunKey}" target="_blank">re-run link</a></div>` : ''}
         <div class="muted">Ordered ${new Date(o.at).toLocaleString()}${o.paidAt ? ` · paid ${new Date(o.paidAt).toLocaleString()}` : ''} · ${o.id}</div>
       </div>
       <div class="tacts"><a class="btn small primary" href="mailto:${encodeURIComponent(o.email)}?subject=${encodeURIComponent(`Your Abe’s Den game night`)}">Email them</a>

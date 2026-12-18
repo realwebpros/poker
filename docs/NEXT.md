@@ -41,4 +41,4 @@ Listed on webpros.net/work (Free public sites card: web, phone app, bar TV; "Fre
 - [ ] Track each winner's yearly prize total ($600 -> 1099).
 - [x] /admin Sponsor orders card (12-18).
 - [x] /admin Start now for sponsored games (12-18).
-- [x] Short nights (12-18): fewer than 2 players at the start time -> sign-ups stay open 15 min (a 2nd player starts it at once) -> then per game `sponsor.alone`: 'cancel' (default) or 'win' (lone player gets 1st). Emails the team + a self-serve sponsor. Open question: refund or free re-run for a paid cancelled night (the email says "we will set up another night with you").
+- [x] Short nights (12-18): fewer than 2 players at the start time -> sign-ups stay open 15 min (a 2nd player starts it at once) -> then per game `sponsor.alone`: 'cancel' (default) or 'win' (lone player gets 1st). Emails the team + a self-serve sponsor. A cancelled PAID night earns a free re-run (Scott 12-18): Lobby order `credits`/`reruns`/`rerunKey`, sponsor books it at `/sponsors/rerun/?o=&k=` (link in the cancel email, also on the /admin order card); terms say so. Test `node test/rerun.mjs`.

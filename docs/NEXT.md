@@ -13,7 +13,7 @@
 - [x] Scott runs `bash ~/forclaude/wpn-email-setup.sh` (DNS for wpn.us in SES + worker SES secrets; both were blocked for Claude).
 - [x] Once SES shows wpn.us verified: set `MAIL_FROM` to `Abe’s Den <noreply@wpn.us>` in wrangler.jsonc and redeploy.
 - [ ] Lawyer reads one generated `/rules?m=CODE` page before the first real prize.
-- [ ] Sponsor billing is offline for now (invoice); Stripe later if it sells.
+- [x] Sponsor billing: self-serve Stripe page (12-10), replaces invoicing.
 - [ ] Lobby `r:ip:*` rate rows are never pruned (tiny); prune if the Lobby grows.
 
 ## Next up (Scott, 2026-12-03)
@@ -34,7 +34,8 @@ Listed on webpros.net/work (Free public sites card: web, phone app, bar TV; "Fre
 
 ## Sponsorship, streamlined (12-10)
 - [x] Show-this-screen vouchers (12-10).
-- [x] Sponsor a game page with Stripe (12-10, TEST mode). Go live: live key + new webhook; Scott to confirm $49/$149.
+- [x] Sponsor a game page with Stripe (12-10, TEST mode; test purchase + sponsor email OK 12-18; Scott OK'd $49/$149 12-18).
+- [ ] Sponsor payments live: live key `stripe-secret-key`, remove STRIPE_MODE, new webhook (one script, when Scott says go).
 - [ ] /admin card listing sponsor orders (API `/api/admin/sponsor-orders` exists).
 - [ ] Digital gift card prizes: 12-17 Scott dropped Tremendous (keeps money left unused after a year) for **Giftbit**. Giftbit terms read 12-17 (giftbit.com/terms, /faq, /developers): no API or platform fees, face value only (2.9% if funded by card, bank transfer free); earns from brand margins. Standard rewards have no claim-by date (terms 6.3 caps how long the sender keeps one open at a year and keeps expired unclaimed amounts "unless otherwise agreed": pick Standard, confirm in writing). Unused balance is refundable; an account with no orders for 12 months goes inactive and can be closed 6 months later with the balance refunded (a fee only if we ignore refund notices). Bans "Gambling" (we take no player money, but get a written OK for a play-chips poker prize); 4.4(c) bars acting "as a service bureau", so Web Pros is the prize giver, as with Tremendous. Sender can limit brands (single, a 3-5 shortlist, or full catalog): leave out the prepaid Visa (expires in 6 months, rest forfeited). Free sandbox (Testbed); production after a business check. Nothing on W-9/1099: we track that ourselves (next item). Before any build: lawyer plus Giftbit's written OK.
 - [ ] (Replaced by Giftbit, kept for the record) ON HOLD (12-15, Scott: "a huge hassle just to help people out"): digital gift cards via Tremendous. Terms checked 12-15: no contest/prize wording; their banned list has "Internet Gambling Entities" (defined by taking player money, which we never do) and "Money transmitter"; the platform terms require a license to pay out other businesses' money, so Web Pros would have to be the prize giver (sponsor buys a package, we pay prizes as our own cost). Before any build: lawyer, plus a written OK from Tremendous. Catalog can exclude Visa; charity option exists; W-9 collection built in; sandbox keys free.

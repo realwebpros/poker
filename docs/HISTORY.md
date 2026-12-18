@@ -274,3 +274,7 @@ marks test mode (`isTestKey`), and `~/forclaude/abesden-stripe.sh` asks Stripe f
 prefix. The webhook secret is in GCP `abesden-stripe-webhook-secret`. Scott paid by hand with card 4242: order done,
 one hidden test night (voucher prizes, venue `zippy`). The headless browser can't finish Stripe Checkout because it gets
 an hCaptcha, so card tests are done by hand. Going live = the live key `stripe-secret-key`, remove STRIPE_MODE, and a new webhook.
+
+**12-18 Sponsor payments LIVE.** Scott ran `~/forclaude/abesden-stripe-live.sh go`: live key `stripe-secret-key` (Stripe confirmed livemode),
+new live webhook (secret in GCP `abesden-stripe-webhook-secret-live`), Worker STRIPE_MODE=live. /api/sponsor/plans says test:false.
+Back to test: `~/forclaude/abesden-stripe.sh`.

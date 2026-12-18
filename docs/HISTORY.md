@@ -267,3 +267,10 @@ From the first cash-prize test game (one person and five bots, 555 hands, every 
 - Decided against warnings or monitoring: every device checks proofs by itself, so nobody could tell who is studying whom.
 - A paused tournament, or one where only bots are still acting, no longer opens its proofs after 30 quiet minutes: it
   takes a full day (`src/reveal.js`), so only an abandoned one opens early. Same for a paused cash table; a quiet one keeps the 30 minutes.
+
+**12-18 Sponsor a game: first real Stripe test purchase.** Stripe is on in TEST mode with the Web Pros test key
+`webpros-stripe-secret-key`. It is an older-style key with no `sk_test_` prefix, so the Worker secret `STRIPE_MODE=test`
+marks test mode (`isTestKey`), and `~/forclaude/abesden-stripe.sh` asks Stripe for `livemode` instead of going by the
+prefix. The webhook secret is in GCP `abesden-stripe-webhook-secret`. Scott paid by hand with card 4242: order done,
+one hidden test night (voucher prizes, venue `zippy`). The headless browser can't finish Stripe Checkout because it gets
+an hCaptcha, so card tests are done by hand. Going live = the live key `stripe-secret-key`, remove STRIPE_MODE, and a new webhook.
